@@ -1,0 +1,6 @@
+{
+  "name": "ROYAL THREADS - Premium Indian Wedding & Ethnic Fashion",
+  "description": "Premium Indian wedding and ethnic fashion e-commerce platform offering sherwanis, lehengas, sarees, gowns, and festive couture for men, women, boys, and girls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

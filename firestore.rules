@@ -1,0 +1,114 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny all unknown collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'rajan.gupta.96678@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Admins registry
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() && isValidId(adminId);
+    }
+
+    // Users collection (PII Protected)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email is string
+        && request.resource.data.role in ['customer', 'admin'];
+      allow update: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin())
+        && request.resource.data.uid == resource.data.uid;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Products catalog
+    match /products/{productId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidId(productId)
+        && request.resource.data.productName is string
+        && request.resource.data.price is number
+        && request.resource.data.stock is number;
+      allow update: if isValidId(productId) && (
+        isAdmin() ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock']) && request.resource.data.stock is number && request.resource.data.stock >= 0)
+      );
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Orders
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isSignedIn() && resource.data.userId == request.auth.uid) ||
+        resource.data.orderNumber == orderId
+      );
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(orderId)
+        && (isSignedIn() ? request.resource.data.userId == request.auth.uid : request.resource.data.userId == 'guest_checkout')
+        && request.resource.data.items is list
+        && request.resource.data.finalTotal is number;
+      allow update: if isValidId(orderId) && (
+        isAdmin() ||
+        (isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['orderStatus']) && request.resource.data.orderStatus == 'Cancelled' && resource.data.orderStatus in ['Pending', 'Confirmed'])
+      );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Wishlist items
+    match /wishlists/{wishlistId} {
+      allow get: if isSignedIn() && isValidId(wishlistId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(wishlistId) && request.resource.data.userId == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(wishlistId) && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // Shopping carts
+    match /carts/{cartId} {
+      allow get, list: if isSignedIn() && isValidId(cartId) && (cartId == request.auth.uid || resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update: if isSignedIn() && isValidId(cartId) && (cartId == request.auth.uid || request.resource.data.userId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(cartId) && (cartId == request.auth.uid || resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // Reviews
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidId(reviewId)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.rating is number;
+      allow update, delete: if isSignedIn() && isValidId(reviewId) && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // Newsletter Subscribers
+    match /newsletterSubscribers/{subscriberId} {
+      allow create: if isValidId(subscriberId) && request.resource.data.email is string;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Customer Inquiries
+    match /contactInquiries/{inquiryId} {
+      allow create: if isValidId(inquiryId) && request.resource.data.name is string && request.resource.data.email is string;
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}
