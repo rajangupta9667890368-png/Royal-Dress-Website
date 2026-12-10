@@ -5,7 +5,7 @@
       "description": "Customer and administrator profile data",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "maxLength": 256 },
         "displayName": { "type": "string", "maxLength": 128 },
         "phone": { "type": "string", "maxLength": 32 },
@@ -14,7 +14,8 @@
         "city": { "type": "string", "maxLength": 100 },
         "state": { "type": "string", "maxLength": 100 },
         "pinCode": { "type": "string", "maxLength": 20 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["uid", "email", "role"]
     },
@@ -24,14 +25,44 @@
       "type": "object",
       "properties": {
         "email": { "type": "string", "maxLength": 256 },
-        "role": { "type": "string", "maxLength": 32 },
-        "addedAt": { "type": "string", "format": "date-time" }
+        "role": { "type": "string", "enum": ["admin"], "maxLength": 32 },
+        "addedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["email", "role"]
     },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Configurable store identity, currency, shipping, tax, payments, and business model",
+      "type": "object",
+      "properties": {
+        "storeName": { "type": "string", "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "logoUrl": { "type": "string", "maxLength": 1000 },
+        "currency": { "type": "string", "enum": ["INR"], "maxLength": 10 },
+        "currencySymbol": { "type": "string", "maxLength": 8 },
+        "contactEmail": { "type": "string", "maxLength": 256 },
+        "contactPhone": { "type": "string", "maxLength": 32 },
+        "whatsappNumber": { "type": "string", "maxLength": 32 },
+        "atelierAddress": { "type": "string", "maxLength": 500 },
+        "freeShippingThreshold": { "type": "number" },
+        "standardDeliveryCharge": { "type": "number" },
+        "expressDeliveryCharge": { "type": "number" },
+        "gstEnabled": { "type": "boolean" },
+        "gstPercent": { "type": "number" },
+        "taxInclusive": { "type": "boolean" },
+        "codEnabled": { "type": "boolean" },
+        "onlinePaymentEnabled": { "type": "boolean" },
+        "businessModel": { "type": "string", "enum": ["single_store", "dropshipping_hybrid", "marketplace_future"], "maxLength": 40 },
+        "allowOwnInventory": { "type": "boolean" },
+        "allowSupplierFulfillment": { "type": "boolean" },
+        "allowVendorMarketplace": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["storeName", "currency", "businessModel", "freeShippingThreshold", "standardDeliveryCharge"]
+    },
     "Product": {
       "title": "Product",
-      "description": "Royal Indian wedding and ethnic fashion product catalog item",
+      "description": "Royal Indian wedding and ethnic fashion product catalog item with flexible fulfillment architecture",
       "type": "object",
       "properties": {
         "productName": { "type": "string", "maxLength": 200 },
@@ -56,13 +87,70 @@
         "workTechnique": { "type": "string", "maxLength": 200 },
         "dispatchWindow": { "type": "string", "maxLength": 100 },
         "careInstructions": { "type": "string", "maxLength": 500 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "fulfillmentType": { "type": "string", "enum": ["own_inventory", "supplier_fulfilled", "vendor_fulfilled"], "maxLength": 40 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "vendorId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "draft", "archived"], "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["productName", "description", "department", "category", "price", "stock"]
     },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Private dropshipping / atelier supplier registry restricted to administrators",
+      "type": "object",
+      "properties": {
+        "supplierName": { "type": "string", "maxLength": 160 },
+        "contactName": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 500 },
+        "city": { "type": "string", "maxLength": 100 },
+        "productIds": { "type": "array" },
+        "fulfillmentTerms": { "type": "string", "maxLength": 1000 },
+        "leadTimeDays": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "paused", "archived"], "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["supplierName", "contactName", "email", "phone", "status"]
+    },
+    "Seller": {
+      "title": "Seller",
+      "description": "Staged future marketplace vendor architecture (inactive until marketplace mode is selected)",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string", "maxLength": 160 },
+        "ownerName": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "gstin": { "type": "string", "maxLength": 32 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"], "maxLength": 32 },
+        "commissionPercent": { "type": "number" },
+        "status": { "type": "string", "enum": ["inactive", "active", "suspended"], "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["businessName", "email", "verificationStatus", "status"]
+    },
+    "SellerSettlement": {
+      "title": "SellerSettlement",
+      "description": "Staged future marketplace commission and payout settlement ledger (inactive)",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "grossAmount": { "type": "number" },
+        "commissionAmount": { "type": "number" },
+        "netPayable": { "type": "number" },
+        "settlementStatus": { "type": "string", "enum": ["staged", "pending", "settled"], "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["sellerId", "orderId", "grossAmount", "settlementStatus"]
+    },
     "Order": {
       "title": "Order",
-      "description": "Customer purchase order with line items and status tracking",
+      "description": "Customer purchase order with price snapshots, fulfillment metadata, and status tracking",
       "type": "object",
       "properties": {
         "orderNumber": { "type": "string", "maxLength": 64 },
@@ -74,16 +162,42 @@
         "items": { "type": "array" },
         "subtotal": { "type": "number" },
         "discount": { "type": "number" },
+        "couponCode": { "type": "string", "maxLength": 40 },
+        "taxAmount": { "type": "number" },
         "deliveryCharge": { "type": "number" },
         "finalTotal": { "type": "number" },
         "paymentMethod": { "type": "string", "enum": ["cod", "online"], "maxLength": 32 },
         "paymentStatus": { "type": "string", "enum": ["pending", "paid", "failed"], "maxLength": 32 },
         "orderStatus": { "type": "string", "enum": ["Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"], "maxLength": 32 },
+        "fulfillmentType": { "type": "string", "enum": ["own_inventory", "supplier_fulfilled", "vendor_fulfilled", "mixed"], "maxLength": 40 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "vendorId": { "type": "string", "maxLength": 128 },
+        "serverVerified": { "type": "boolean" },
+        "quoteSignature": { "type": "string", "maxLength": 128 },
         "trackingNumber": { "type": "string", "maxLength": 64 },
         "estimatedDelivery": { "type": "string", "maxLength": 64 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
-      "required": ["orderNumber", "userId", "customerName", "customerEmail", "customerPhone", "items", "finalTotal", "orderStatus"]
+      "required": ["orderNumber", "userId", "customerName", "customerEmail", "customerPhone", "items", "finalTotal", "paymentMethod", "paymentStatus", "orderStatus"]
+    },
+    "OrderTracking": {
+      "title": "OrderTracking",
+      "description": "Publicly accessible non-PII shipment milestone view keyed by orderNumber",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 64 },
+        "orderStatus": { "type": "string", "enum": ["Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"], "maxLength": 32 },
+        "trackingNumber": { "type": "string", "maxLength": 64 },
+        "estimatedDelivery": { "type": "string", "maxLength": 64 },
+        "destinationCity": { "type": "string", "maxLength": 100 },
+        "destinationState": { "type": "string", "maxLength": 100 },
+        "fulfillmentType": { "type": "string", "maxLength": 40 },
+        "itemCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["orderNumber", "orderStatus", "trackingNumber", "estimatedDelivery", "itemCount"]
     },
     "Wishlist": {
       "title": "Wishlist",
@@ -98,7 +212,7 @@
         "originalPrice": { "type": "number" },
         "department": { "type": "string", "maxLength": 50 },
         "category": { "type": "string", "maxLength": 100 },
-        "addedAt": { "type": "string", "format": "date-time" }
+        "addedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["userId", "productId", "productName", "price"]
     },
@@ -109,7 +223,7 @@
       "properties": {
         "userId": { "type": "string", "maxLength": 128 },
         "items": { "type": "array" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["userId", "items"]
     },
@@ -123,7 +237,7 @@
         "userName": { "type": "string", "maxLength": 128 },
         "rating": { "type": "number" },
         "comment": { "type": "string", "maxLength": 2000 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["productId", "userId", "userName", "rating", "comment"]
     },
@@ -133,7 +247,7 @@
       "type": "object",
       "properties": {
         "email": { "type": "string", "maxLength": 256 },
-        "subscribedAt": { "type": "string", "format": "date-time" }
+        "subscribedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["email"]
     },
@@ -147,8 +261,8 @@
         "phone": { "type": "string", "maxLength": 32 },
         "subject": { "type": "string", "maxLength": 200 },
         "message": { "type": "string", "maxLength": 3000 },
-        "status": { "type": "string", "maxLength": 32 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "status": { "type": "string", "enum": ["new", "in_progress", "resolved"], "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["name", "email", "message"]
     }
@@ -156,19 +270,39 @@
   "firestore": {
     "/users/{userId}": {
       "schema": "User",
-      "description": "User profile with personal delivery address and role"
+      "description": "User profile with personal delivery address and protected role"
     },
     "/admins/{adminId}": {
       "schema": "Admin",
       "description": "Admins registry granting elevated management permissions"
     },
+    "/storeSettings/{settingId}": {
+      "schema": "StoreSettings",
+      "description": "Global storefront configuration and flexible business model toggle"
+    },
     "/products/{productId}": {
       "schema": "Product",
-      "description": "Public catalog of Indian ethnic and wedding apparel"
+      "description": "Public catalog of Indian ethnic and wedding apparel with fulfillment support"
+    },
+    "/suppliers/{supplierId}": {
+      "schema": "Supplier",
+      "description": "Admin-only private supplier registry (never exposed to customers)"
+    },
+    "/sellers/{sellerId}": {
+      "schema": "Seller",
+      "description": "Staged marketplace seller directory (locked until marketplace activation)"
+    },
+    "/settlements/{settlementId}": {
+      "schema": "SellerSettlement",
+      "description": "Staged marketplace settlement ledger (locked until marketplace activation)"
     },
     "/orders/{orderId}": {
       "schema": "Order",
-      "description": "Placed orders with customer details and line items"
+      "description": "Placed orders private to customer owner and administrators"
+    },
+    "/orderTracking/{orderNumber}": {
+      "schema": "OrderTracking",
+      "description": "Non-PII shipment status view for public order tracking by orderNumber"
     },
     "/wishlists/{wishlistId}": {
       "schema": "Wishlist",

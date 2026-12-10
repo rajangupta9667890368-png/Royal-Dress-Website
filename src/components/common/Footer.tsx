@@ -1,277 +1,329 @@
 import React, { useState } from 'react';
-import { Crown, Sparkles, ShieldCheck, Truck, Award, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Shield } from 'lucide-react';
 import { subscribeNewsletter } from '../../services/inquiryService';
+import { useStore } from '../../context/StoreContext';
+import { useAuth } from '../../context/AuthContext';
 
 interface FooterProps {
-  onNavigate: (path: string) => void;
+  onNavigate: (path: string, param?: string) => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
+  const { settings } = useStore();
+  const { isAdmin } = useAuth();
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
+  const [subscribeError, setSubscribeError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !email.includes('@')) return;
     setLoading(true);
+    setSubscribeError('');
     try {
       await subscribeNewsletter(email);
       setSubscribed(true);
       setEmail('');
-    } catch (err) {
-      console.warn('Newsletter subscribe note:', err);
-      setSubscribed(true); // Graceful feedback
+    } catch {
+      setSubscribeError('Unable to subscribe right now. Please try again shortly.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <footer className="bg-[#12080B] dark:bg-[#070305] text-[#EDE1D0] pt-16 pb-12 border-t-4 border-[#D4AF70] transition-colors">
-      {/* Royal Guarantees Bar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 p-6 sm:p-8 rounded-3xl bg-[#1A0C11] dark:bg-[#12070B] border border-[#D4AF70]/30 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)]">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#8B112B] text-[#D4AF70] flex items-center justify-center shrink-0 border border-[#D4AF70]/40 shadow-inner">
-              <Award className="w-6 h-6" />
-            </div>
-            <div>
-              <h4 className="font-royal text-sm font-bold text-[#FFF9F0]">Authentic Craftsmanship</h4>
-              <p className="text-xs text-[#EDE1D0]/70 mt-0.5">Hand-embroidered zardozi & certified pure silks</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#8B112B] text-[#D4AF70] flex items-center justify-center shrink-0 border border-[#D4AF70]/40 shadow-inner">
-              <Truck className="w-6 h-6" />
-            </div>
-            <div>
-              <h4 className="font-royal text-sm font-bold text-[#FFF9F0]">Insured Royal Express</h4>
-              <p className="text-xs text-[#EDE1D0]/70 mt-0.5">Dispatched in tamper-proof bespoke heirloom cases</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#8B112B] text-[#D4AF70] flex items-center justify-center shrink-0 border border-[#D4AF70]/40 shadow-inner">
-              <Sparkles className="w-6 h-6" />
-            </div>
-            <div>
-              <h4 className="font-royal text-sm font-bold text-[#FFF9F0]">Bespoke Master Tailoring</h4>
-              <p className="text-xs text-[#EDE1D0]/70 mt-0.5">Custom fits for Sherwanis & Lehengas</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#8B112B] text-[#D4AF70] flex items-center justify-center shrink-0 border border-[#D4AF70]/40 shadow-inner">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <h4 className="font-royal text-sm font-bold text-[#FFF9F0]">7-Day Royal Exchange</h4>
-              <p className="text-xs text-[#EDE1D0]/70 mt-0.5">Seamless size & style exchanges</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Links & Newsletter */}
+    <footer className="bg-[#160D10] dark:bg-[#080406] text-[#E6DDD4] border-t border-[#D4AF70]/25 pt-14 pb-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
-          
-          {/* Brand Col */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#A81B3A] to-[#8B112B] flex items-center justify-center border border-[#D4AF70]/50 shadow-md">
-                <Crown className="w-5 h-5 text-[#D4AF70]" />
-              </div>
-              <div>
-                <span className="font-royal text-xl font-bold tracking-wider text-[#FFF9F0]">
-                  ROYAL THREADS
-                </span>
-                <p className="text-[10px] tracking-widest text-[#D4AF70] uppercase">
-                  Every Celebration Deserves Royalty
-                </p>
-              </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12 border-b border-[#2C1C22]">
+          {/* Brand & Newsletter */}
+          <div className="lg:col-span-2 space-y-5">
+            <div>
+              <span className="font-royal text-2xl font-bold tracking-wider text-white block">
+                {settings.storeName}
+              </span>
+              <p className="text-xs tracking-[0.14em] text-[#D4AF70] uppercase mt-1">
+                {settings.tagline || 'Every celebration deserves royalty'}
+              </p>
             </div>
-            
-            <p className="text-xs text-[#EDE1D0]/80 leading-relaxed max-w-sm">
-              Royal Threads is India's preeminent destination for ceremonial and bridal haute couture. We unite generational handloom heritage with contemporary silhouettes for grooms, brides, boys, and girls.
+
+            <p className="text-sm text-[#CFC4BE] leading-relaxed max-w-sm">
+              Wedding and occasionwear clothing for men, women, boys, and girls—crafted in silk,
+              velvet, brocade, and tailored ceremonial silhouettes.
             </p>
 
-            {/* Newsletter form */}
-            <div className="pt-2">
-              <p className="font-royal text-xs font-bold text-[#D4AF70] mb-2 uppercase tracking-wider">
-                Join The Royal Circle
+            <div className="pt-1 space-y-2.5 max-w-sm">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#D4AF70]">
+                Seasonal Updates (Optional)
               </p>
-              <p className="text-[11px] text-[#EDE1D0]/70 mb-3">
-                Receive private previews of new bridal season launches and royal celebration lookbooks.
+              <p className="text-xs text-[#B5A8A2]">
+                Receive occasional updates when new wedding and festive clothing collections are added.
               </p>
               {subscribed ? (
-                <div className="flex items-center gap-2 p-3 rounded-xl bg-[#8B112B]/60 border border-[#D4AF70]/40 text-xs text-[#D4AF70]">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span>Welcome to the Royal Circle. Check your inbox soon!</span>
+                <div className="flex items-center gap-2 p-3 rounded-lg bg-[#241419] border border-[#D4AF70]/30 text-xs text-[#D4AF70]">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>Subscribed successfully.</span>
                 </div>
               ) : (
-                <form onSubmit={handleSubscribe} className="flex gap-2 max-w-sm">
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Enter your email address..."
-                    required
-                    className="flex-1 bg-[#1A0C11] dark:bg-[#160B0F] border border-[#D4AF70]/40 rounded-xl px-3.5 py-2 text-xs text-[#FFF9F0] placeholder-[#EDE1D0]/40 focus:outline-none focus:border-[#D4AF70]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#D4AF70] to-[#B88E4B] text-[#171414] font-bold text-xs hover:shadow-lg transition shrink-0"
-                  >
-                    {loading ? 'Joining...' : 'Subscribe'}
-                  </button>
+                <form onSubmit={handleSubscribe} className="space-y-2">
+                  <div className="flex gap-2">
+                    <label htmlFor="footer-newsletter-email" className="sr-only">
+                      Email address for collection updates
+                    </label>
+                    <input
+                      id="footer-newsletter-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="Email address"
+                      required
+                      className="flex-1 min-w-0 bg-[#1F1317] border border-[#3B262D] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-[#968984] focus:outline-none focus:border-[#D4AF70]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="px-4 py-2.5 rounded-lg bg-[#7D1128] hover:bg-[#5E0B1D] text-white font-semibold text-xs transition-colors shrink-0 cursor-pointer disabled:opacity-60"
+                    >
+                      {loading ? 'Saving...' : 'Subscribe'}
+                    </button>
+                  </div>
+                  {subscribeError && (
+                    <p className="text-xs text-red-400 flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{subscribeError}</span>
+                    </p>
+                  )}
                 </form>
               )}
             </div>
           </div>
 
-          {/* Shopping Collections */}
+          {/* Clothing Collections */}
           <div>
-            <h4 className="font-royal text-xs font-bold text-[#D4AF70] uppercase tracking-widest mb-4">
-              Couture Collections
-            </h4>
-            <ul className="space-y-2.5 text-xs text-[#EDE1D0]/80">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#D4AF70] mb-4">
+              Clothing
+            </h3>
+            <ul className="space-y-2.5 text-sm text-[#CFC4BE]">
               <li>
-                <button onClick={() => onNavigate('/men')} className="hover:text-[#D4AF70] transition">
-                  Men's Sherwanis & Suits
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/men')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Men’s Sherwanis & Suits
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/women')} className="hover:text-[#D4AF70] transition">
-                  Women's Lehengas & Sarees
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/women')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Women’s Lehengas & Sarees
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/boys')} className="hover:text-[#D4AF70] transition">
-                  Boys' Wedding Outfits
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/boys')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Boys’ Ethnic Wear
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/girls')} className="hover:text-[#D4AF70] transition">
-                  Girls' Lehenga & Anarkali
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/girls')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Girls’ Lehengas & Gowns
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/wedding')} className="hover:text-[#D4AF70] transition font-semibold text-[#D4AF70]">
-                  Grand Wedding Collection
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/wedding')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Wedding Edit
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/new-arrivals')} className="hover:text-[#D4AF70] transition">
-                  New Season Arrivals
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/new-arrivals')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  New Arrivals
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/best-sellers')} className="hover:text-[#D4AF70] transition">
-                  Heirloom Best Sellers
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/best-sellers')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Best Sellers
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/offers')} className="hover:text-[#D4AF70] transition text-red-300">
-                  Festive Offers & Discounts
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/offers')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Offers
                 </button>
               </li>
             </ul>
           </div>
 
-          {/* Client Concierge */}
+          {/* Order Help & Concierge */}
           <div>
-            <h4 className="font-royal text-xs font-bold text-[#D4AF70] uppercase tracking-widest mb-4">
-              Client Concierge
-            </h4>
-            <ul className="space-y-2.5 text-xs text-[#EDE1D0]/80">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#D4AF70] mb-4">
+              Order Help
+            </h3>
+            <ul className="space-y-2.5 text-sm text-[#CFC4BE]">
               <li>
-                <button onClick={() => onNavigate('/track-order')} className="hover:text-[#D4AF70] transition">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/track-order')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
                   Track Your Order
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/orders')} className="hover:text-[#D4AF70] transition">
-                  Order History & Invoices
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/orders')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Order History
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/account')} className="hover:text-[#D4AF70] transition">
-                  My Royal Profile
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/account')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Account Profile
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/wishlist')} className="hover:text-[#D4AF70] transition">
-                  Curated Wishlist
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/wishlist')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Saved Wishlist
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/contact')} className="hover:text-[#D4AF70] transition">
-                  Bespoke Consultation / Contact
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/contact')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Contact & Styling Inquiry
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/faq')} className="hover:text-[#D4AF70] transition">
-                  Frequently Asked Questions
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/faq')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  FAQ
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/about')} className="hover:text-[#D4AF70] transition">
-                  Our Heritage & Artisans
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/about')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  About {settings.storeName}
                 </button>
               </li>
             </ul>
           </div>
 
-          {/* Policies & Legal */}
+          {/* Policies */}
           <div>
-            <h4 className="font-royal text-xs font-bold text-[#D4AF70] uppercase tracking-widest mb-4">
-              Policies & Protection
-            </h4>
-            <ul className="space-y-2.5 text-xs text-[#EDE1D0]/80">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#D4AF70] mb-4">
+              Policies
+            </h3>
+            <ul className="space-y-2.5 text-sm text-[#CFC4BE]">
               <li>
-                <button onClick={() => onNavigate('/shipping-policy')} className="hover:text-[#D4AF70] transition">
-                  Shipping & Delivery Policy
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/shipping-policy')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Shipping & Delivery
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/returns-policy')} className="hover:text-[#D4AF70] transition">
-                  Returns & Exchange Policy
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/returns-policy')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Returns & Exchange
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/privacy-policy')} className="hover:text-[#D4AF70] transition">
-                  Privacy & Data Policy
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/privacy-policy')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  Privacy Policy
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('/terms')} className="hover:text-[#D4AF70] transition">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/terms')}
+                  className="hover:text-white transition-colors cursor-pointer text-left"
+                >
                   Terms & Conditions
                 </button>
               </li>
-              <li className="pt-2">
-                <button 
-                  onClick={() => onNavigate('/admin')} 
-                  className="px-3 py-1.5 rounded-lg bg-[#8B112B] text-[#D4AF70] hover:bg-[#A81B3A] font-bold text-[11px] transition inline-flex items-center gap-1.5"
-                >
-                  <Crown className="w-3 h-3" /> Admin Dashboard
-                </button>
-              </li>
+              {isAdmin && (
+                <li className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/admin')}
+                    className="px-3 py-1.5 rounded-lg bg-[#7D1128] text-white hover:bg-[#5E0B1D] font-semibold text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Shield className="w-3.5 h-3.5" /> Store Admin
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
-
         </div>
 
-        {/* Bottom Credits & Payment Logos */}
-        <div className="mt-14 pt-8 border-t border-[#29141B] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#EDE1D0]/60">
-          <p>© 2026 ROYAL THREADS Haute Couture Ltd. All Rights Reserved. Crafted for Celebrations.</p>
-          <div className="flex items-center gap-3 text-[11px]">
-            <span className="px-2 py-1 rounded bg-[#1A0C11] border border-[#D4AF70]/30 text-[#EDE1D0]">UPI / Net Banking</span>
-            <span className="px-2 py-1 rounded bg-[#1A0C11] border border-[#D4AF70]/30 text-[#EDE1D0]">Visa / Mastercard</span>
-            <span className="px-2 py-1 rounded bg-[#1A0C11] border border-[#D4AF70]/30 text-[#EDE1D0]">Cash on Delivery</span>
+        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#A39691]">
+          <p>© 2026 {settings.storeName}. All rights reserved.</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#CFC4BE]">
+            <span>Currency: {settings.currency}</span>
+            {settings.codEnabled && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>Cash on Delivery available</span>
+              </>
+            )}
+            {settings.onlinePaymentEnabled && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>Online Payments active</span>
+              </>
+            )}
           </div>
         </div>
       </div>

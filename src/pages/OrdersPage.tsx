@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Package, Truck, Clock, CheckCircle2, AlertTriangle, ArrowRight, XCircle, Crown } from 'lucide-react';
+import { Package, Truck, AlertCircle, Crown, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { fetchOrdersByUser, updateOrderStatus } from '../services/orderService';
 import { Order } from '../types';
+import { SafeImage } from '../components/common/SafeImage';
+import { resolveProductImage, resolveDepartmentFallbackImage } from '../utils/royalMedia';
 
 interface OrdersPageProps {
   onNavigate: (path: string, param?: string) => void;
@@ -14,6 +16,8 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onNavigate, onSelectProd
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -32,17 +36,24 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onNavigate, onSelectProd
       }
     };
     loadOrders();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, [currentUser]);
 
-  const handleCancelOrder = async (orderId: string) => {
-    if (!window.confirm('Are you sure you wish to cancel this royal ceremonial order?')) return;
+  const handleConfirmCancel = async (orderId: string) => {
     setCancellingId(orderId);
+    setActionFeedback(null);
     try {
       await updateOrderStatus(orderId, 'Cancelled');
-      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, orderStatus: 'Cancelled' } : o));
-    } catch (e) {
-      alert('Unable to cancel this order. Please reach out to Royal Concierge support.');
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, orderStatus: 'Cancelled' } : o)));
+      setConfirmCancelId(null);
+      setActionFeedback({ type: 'success', text: `Order ${orderId} has been cancelled.` });
+    } catch {
+      setActionFeedback({
+        type: 'error',
+        text: 'Unable to cancel this order right now. Please contact Royal Concierge.',
+      });
     } finally {
       setCancellingId(null);
     }
@@ -53,11 +64,17 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onNavigate, onSelectProd
       case 'Confirmed':
         return <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800">Confirmed</span>;
       case 'Processing':
-        return <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">Tailoring & Processing</span>;
+        return (
+          <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+            Tailoring & Processing
+          </span>
+        );
       case 'Shipped':
         return <span className="px-3 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-800">In Transit</span>;
       case 'Delivered':
-        return <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Delivered</span>;
+        return (
+          <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Delivered</span>
+        );
       case 'Cancelled':
         return <span className="px-3 py-1 rounded-full text-xs font-bold bg-red-100 text-red-800">Cancelled</span>;
       default:
@@ -70,7 +87,9 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onNavigate, onSelectProd
       <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-6">
         <Crown className="w-12 h-12 text-[#D4AF70] mx-auto" />
         <h2 className="font-royal text-2xl font-bold text-[#171414] dark:text-[#FFF9F0]">Patron Login Required</h2>
-        <p className="text-xs text-gray-500 dark:text-gray-400">Sign in to view your complete order history, or track an order as guest.</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          Sign in to view your complete order history, or track an order as guest.
+        </p>
         <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
           <button
             onClick={() => onNavigate('/login')}
@@ -91,7 +110,6 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onNavigate, onSelectProd
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      
       <div className="flex items-center justify-between pb-4 border-b border-[#D4AF70]/30">
         <div>
           <h1 className="font-royal text-2xl sm:text-4xl font-extrabold text-[#171414] dark:text-[#FFF9F0]">
@@ -110,10 +128,27 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onNavigate, onSelectProd
         </button>
       </div>
 
+      {actionFeedback && (
+        <div
+          className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2 border ${
+            actionFeedback.type === 'error'
+              ? 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300'
+              : 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300'
+          }`}
+        >
+          {actionFeedback.type === 'error' ? (
+            <AlertCircle className="w-4 h-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          )}
+          <span>{actionFeedback.text}</span>
+        </div>
+      )}
+
       {loading ? (
         <div className="space-y-4">
-          <div className="h-40 rounded-3xl bg-gray-100 dark:bg-[#1C0F15] animate-pulse"></div>
-          <div className="h-40 rounded-3xl bg-gray-100 dark:bg-[#1C0F15] animate-pulse"></div>
+          <div className="h-40 rounded-3xl bg-gray-100 dark:bg-[#1C0F15] animate-pulse" />
+          <div className="h-40 rounded-3xl bg-gray-100 dark:bg-[#1C0F15] animate-pulse" />
         </div>
       ) : orders.length === 0 ? (
         <div className="p-16 rounded-3xl bg-white/70 dark:bg-[#160C10]/80 border border-[#D4AF70]/30 text-center space-y-4 shadow-sm">
@@ -131,29 +166,31 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onNavigate, onSelectProd
         </div>
       ) : (
         <div className="space-y-6">
-          {orders.map(order => (
+          {orders.map((order) => (
             <div
               key={order.id}
               className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#160C10] border border-[#D4AF70]/30 shadow-md space-y-5 foam-card"
             >
-              {/* Top Order Bar */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EDE1D0] dark:border-[#2A1520]">
                 <div>
                   <div className="flex items-center gap-3">
-                    <span className="font-mono text-sm font-bold text-[#8B112B] dark:text-[#E84A6A]">{order.orderNumber}</span>
+                    <span className="font-mono text-sm font-bold text-[#8B112B] dark:text-[#E84A6A]">
+                      {order.orderNumber}
+                    </span>
                     {getStatusBadge(order.orderStatus)}
                   </div>
                   <p className="text-xs text-gray-400 mt-1">
-                    Placed on {new Date(order.createdAt).toLocaleDateString('en-IN', {
+                    Placed on{' '}
+                    {new Date(order.createdAt).toLocaleDateString('en-IN', {
                       weekday: 'short',
                       year: 'numeric',
                       month: 'short',
-                      day: 'numeric'
+                      day: 'numeric',
                     })}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <button
                     onClick={() => onNavigate('/track-order', order.orderNumber)}
                     className="px-4 py-2 rounded-xl foam-button-gold text-[#171414] font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-sm"
@@ -161,38 +198,69 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onNavigate, onSelectProd
                     <Truck className="w-3.5 h-3.5" /> Track Shipment
                   </button>
 
-                  {(order.orderStatus === 'Pending' || order.orderStatus === 'Confirmed') && (
-                    <button
-                      onClick={() => handleCancelOrder(order.id)}
-                      disabled={cancellingId === order.id}
-                      className="px-3.5 py-2 rounded-xl border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold transition"
-                    >
-                      {cancellingId === order.id ? 'Cancelling...' : 'Cancel'}
-                    </button>
-                  )}
+                  {(order.orderStatus === 'Pending' || order.orderStatus === 'Confirmed') &&
+                    (confirmCancelId === order.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => handleConfirmCancel(order.id)}
+                          disabled={cancellingId === order.id}
+                          className="px-3 py-2 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition"
+                        >
+                          {cancellingId === order.id ? 'Cancelling...' : 'Confirm Cancel'}
+                        </button>
+                        <button
+                          onClick={() => setConfirmCancelId(null)}
+                          className="px-3 py-2 rounded-xl border border-gray-300 dark:border-zinc-700 text-xs font-semibold text-gray-700 dark:text-gray-300"
+                        >
+                          Keep
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmCancelId(order.id)}
+                        className="px-3.5 py-2 rounded-xl border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-bold transition"
+                      >
+                        Cancel
+                      </button>
+                    ))}
                 </div>
               </div>
 
-              {/* Items List */}
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                {order.items.map(item => (
-                  <div key={item.id} className="flex items-center gap-3 p-3 rounded-2xl bg-[#FFF9F0] dark:bg-[#200D15] border border-[#EDE1D0] dark:border-[#2A1520]">
-                    <img src={item.image} alt="" className="w-14 h-18 rounded-xl object-cover shrink-0" />
+                {order.items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectProduct(item.productId)}
+                    className="flex items-center gap-3 p-3 rounded-2xl bg-[#FFF9F0] dark:bg-[#200D15] border border-[#EDE1D0] dark:border-[#2A1520] text-left hover:border-[#D4AF70] transition"
+                  >
+                    <SafeImage
+                      src={resolveProductImage({ images: [item.image], department: item.department, category: item.category })}
+                      fallbackSrc={resolveDepartmentFallbackImage(item.department)}
+                      alt={item.productName}
+                      className="w-14 h-18 rounded-xl object-cover object-top shrink-0"
+                    />
                     <div className="min-w-0">
-                      <p className="font-bold text-xs text-[#171414] dark:text-[#FFF9F0] truncate">{item.productName}</p>
-                      <p className="text-[11px] text-gray-500 dark:text-gray-400">Size: {item.size} • Color: {item.color}</p>
+                      <p className="font-bold text-xs text-[#171414] dark:text-[#FFF9F0] truncate">
+                        {item.productName}
+                      </p>
+                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                        Size: {item.size} • Color: {item.color}
+                      </p>
                       <p className="text-xs font-black text-[#8B112B] dark:text-[#E84A6A] mt-0.5">
                         {item.quantity} × ₹{item.price.toLocaleString('en-IN')}
                       </p>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
 
-              {/* Bottom Summary Bar */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[#EDE1D0] dark:border-[#2A1520] text-xs">
                 <div className="text-gray-600 dark:text-gray-300">
-                  <span>Ship To: <strong>{order.customerName}</strong> ({order.shippingAddress.city}, {order.shippingAddress.state})</span>
+                  <span>
+                    Ship To: <strong>{order.customerName}</strong> ({order.shippingAddress.city},{' '}
+                    {order.shippingAddress.state})
+                  </span>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-gray-500 dark:text-gray-400">Grand Total:</span>
@@ -208,7 +276,6 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onNavigate, onSelectProd
           ))}
         </div>
       )}
-
     </div>
   );
 };

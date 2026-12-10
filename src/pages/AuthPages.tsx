@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Crown, Mail, Lock, User, ArrowRight, Sparkles, ShieldCheck } from 'lucide-react';
+import { Crown, Mail, Lock, User, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 interface AuthPagesProps {
@@ -8,7 +8,7 @@ interface AuthPagesProps {
 }
 
 export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
-  const { loginWithGoogle, loginWithEmail, registerWithEmail, setDemoAdmin } = useAuth();
+  const { loginWithGoogle, loginWithEmail, registerWithEmail } = useAuth();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -42,10 +42,16 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
       onNavigate('/account');
     } catch (err: any) {
       console.warn('Auth error:', err);
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
-        setError('Invalid email or password. You can also sign in with Google or use the Demo Quick Login.');
+      if (
+        err.code === 'auth/invalid-credential' ||
+        err.code === 'auth/user-not-found' ||
+        err.code === 'auth/wrong-password'
+      ) {
+        setError('Invalid email or password.');
       } else if (err.code === 'auth/email-already-in-use') {
         setError('An account with this email already exists. Please sign in instead.');
+      } else if (err.code === 'auth/operation-not-allowed') {
+        setError('Email/Password sign-in is not enabled yet in Firebase Console. Please sign in with Google.');
       } else {
         setError(err.message || 'Authentication failed. Please try again.');
       }
@@ -62,40 +68,15 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
       onNavigate('/account');
     } catch (err: any) {
       console.warn('Google sign-in error:', err);
-      setError('Google Sign-In was cancelled or not allowed in this preview. You can use Email login or Demo Access below.');
+      setError('Google Sign-In was cancelled or failed. Check authorized domains in Firebase Authentication.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleDemoCustomer = async () => {
-    try {
-      setLoading(true);
-      await loginWithEmail('patron@royalthreads.in', 'RoyalPatron2026!');
-      onNavigate('/account');
-    } catch (e) {
-      // If demo account doesn't exist yet, register it automatically
-      try {
-        await registerWithEmail('patron@royalthreads.in', 'RoyalPatron2026!', 'Maharaja Vikramaditya');
-        onNavigate('/account');
-      } catch (err) {
-        console.warn('Demo login note:', err);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDemoAdmin = () => {
-    setDemoAdmin();
-    onNavigate('/admin');
   };
 
   return (
     <div className="max-w-md mx-auto px-4 py-16">
       <div className="p-8 sm:p-10 rounded-3xl bg-white dark:bg-[#160C10] border border-[#D4AF70]/40 shadow-2xl space-y-6 foam-card">
-        
-        {/* Emblem */}
         <div className="text-center space-y-2">
           <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-[#5E0619] via-[#8B112B] to-[#A81B3A] flex items-center justify-center mx-auto shadow-xl border-2 border-[#D4AF70]">
             <Crown className="w-8 h-8 text-[#D4AF70]" />
@@ -104,7 +85,9 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
             {mode === 'login' ? 'Patron Royal Sign In' : 'Join The Royal Dynasty'}
           </h2>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            {mode === 'login' ? 'Access your orders, saved sizes, and private lookbooks' : 'Create your ceremonial couture patron profile'}
+            {mode === 'login'
+              ? 'Access your orders, saved sizes, and private lookbooks'
+              : 'Create your ceremonial couture patron profile'}
           </p>
         </div>
 
@@ -114,7 +97,6 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
           </div>
         )}
 
-        {/* Google One-Click Button */}
         <button
           onClick={handleGoogleSignIn}
           disabled={loading}
@@ -131,13 +113,12 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
         </button>
 
         <div className="relative flex items-center justify-center">
-          <div className="border-t border-gray-200 dark:border-zinc-800 w-full"></div>
+          <div className="border-t border-gray-200 dark:border-zinc-800 w-full" />
           <span className="bg-white dark:bg-[#160C10] px-3 text-[11px] text-gray-400 font-bold uppercase tracking-wider relative">
             Or with Email
           </span>
         </div>
 
-        {/* Email Password Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'register' && (
             <div>
@@ -208,35 +189,26 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
             disabled={loading}
             className="w-full py-3.5 rounded-xl foam-button-primary text-xs font-bold uppercase tracking-wider shadow-lg flex items-center justify-center gap-2"
           >
-            <span>{loading ? 'Authenticating...' : mode === 'login' ? 'Sign In to Royal Threads' : 'Create Royal Account'}</span>
+            <span>
+              {loading
+                ? 'Authenticating...'
+                : mode === 'login'
+                ? 'Sign In to Royal Threads'
+                : 'Create Royal Account'}
+            </span>
             <ArrowRight className="w-4 h-4 text-[#D4AF70]" />
           </button>
         </form>
 
-        {/* Quick Demo Access Bar */}
-        <div className="p-4 rounded-2xl bg-[#EDE1D0]/60 dark:bg-[#200D15] border border-[#D4AF70]/40 space-y-2 text-center">
-          <p className="text-[11px] font-bold text-[#8B112B] dark:text-[#E84A6A] uppercase tracking-wider flex items-center justify-center gap-1">
-            <Sparkles className="w-3.5 h-3.5 text-[#D4AF70]" /> Instant Evaluation & Testing
+        <div className="p-3.5 rounded-2xl bg-[#EDE1D0]/60 dark:bg-[#200D15] border border-[#D4AF70]/40 text-center space-y-1">
+          <p className="text-[11px] font-bold text-[#8B112B] dark:text-[#E84A6A] flex items-center justify-center gap-1">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF70]" /> Store Administrator Sign-In
           </p>
-          <div className="flex gap-2">
-            <button
-              onClick={handleDemoCustomer}
-              type="button"
-              className="flex-1 py-1.5 px-2 rounded-lg bg-white dark:bg-[#160C10] border border-[#D4AF70]/50 text-[11px] font-bold text-gray-800 dark:text-gray-200 hover:bg-[#FFF9F0] dark:hover:bg-[#2A1520]"
-            >
-              Demo Patron
-            </button>
-            <button
-              onClick={handleDemoAdmin}
-              type="button"
-              className="flex-1 py-1.5 px-2 rounded-lg bg-[#8B112B] text-[#D4AF70] text-[11px] font-bold hover:bg-[#A81B3A] flex items-center justify-center gap-1"
-            >
-              <Crown className="w-3 h-3" /> Admin Portal
-            </button>
-          </div>
+          <p className="text-[11px] text-gray-600 dark:text-gray-400">
+            Authorized administrators must sign in via Google with their verified administrator email to unlock the Admin Command Center.
+          </p>
         </div>
 
-        {/* Toggle between Login and Register */}
         <div className="text-center text-xs text-gray-600 dark:text-gray-400">
           {mode === 'login' ? (
             <p>
@@ -260,7 +232,6 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode, onNavigate }) => {
             </p>
           )}
         </div>
-
       </div>
     </div>
   );

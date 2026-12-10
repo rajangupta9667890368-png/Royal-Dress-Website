@@ -1,317 +1,436 @@
-import React, { useState } from 'react';
-import { 
-  ShoppingBag, 
-  Heart, 
-  User as UserIcon, 
-  Search, 
-  Menu, 
-  X, 
-  Crown, 
-  Sparkles,
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  ShoppingBag,
+  Heart,
+  User as UserIcon,
+  Search,
+  Menu,
+  X,
   ChevronDown,
+  ChevronRight,
   LogOut,
   Package,
   Compass,
   Sun,
-  Moon
+  Moon,
+  Shield,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useStore } from '../../context/StoreContext';
 
 interface NavbarProps {
   currentPath: string;
+  hasOffers?: boolean;
   onNavigate: (path: string, param?: string) => void;
-  onOpenSearch?: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ currentPath, onNavigate }) => {
-  const { currentUser, userProfile, isAdmin, logout, setDemoAdmin } = useAuth();
+interface SubMenuItem {
+  label: string;
+  path: string;
+  category?: string;
+}
+
+interface NavGroup {
+  id: string;
+  label: string;
+  path: string;
+  subItems?: SubMenuItem[];
+}
+
+export const Navbar: React.FC<NavbarProps> = ({ currentPath, hasOffers = true, onNavigate }) => {
+  const { currentUser, isAdmin, logout } = useAuth();
   const { totalItemsCount } = useCart();
   const { wishlist } = useWishlist();
   const { theme, toggleTheme } = useTheme();
+  const { settings } = useStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [expandedMobileGroup, setExpandedMobileGroup] = useState<string | null>(null);
+  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [ribbonDismissed, setRibbonDismissed] = useState(false);
 
-  const navLinks = [
-    { label: 'Home', path: '/' },
-    { label: "Men's", path: '/men' },
-    { label: "Women's", path: '/women' },
-    { label: 'Boys', path: '/boys' },
-    { label: 'Girls', path: '/girls' },
-    { label: 'Wedding Collection', path: '/wedding', badge: 'Special' },
-    { label: 'New Arrivals', path: '/new-arrivals' },
-    { label: 'Best Sellers', path: '/best-sellers' },
-    { label: 'Offers', path: '/offers', highlight: true },
+  const headerRef = useRef<HTMLDivElement>(null);
+
+  const navGroups: NavGroup[] = [
+    {
+      id: 'featured',
+      label: 'New & Featured',
+      path: '/new-arrivals',
+      subItems: [
+        { label: 'New Arrivals', path: '/new-arrivals' },
+        { label: 'Best Sellers', path: '/best-sellers' },
+        { label: 'Wedding Edit', path: '/wedding' },
+        { label: 'Search All Clothing', path: '/search' },
+      ],
+    },
+    {
+      id: 'men',
+      label: 'Men',
+      path: '/men',
+      subItems: [
+        { label: 'All Men’s Clothing', path: '/men' },
+        { label: 'Designer Sherwanis', path: '/men', category: 'Designer Sherwani' },
+        { label: 'Wedding Suits & Jodhpuri', path: '/men', category: 'Wedding Suits' },
+        { label: 'Indo-Western Suits', path: '/men', category: 'Indo-Western' },
+        { label: 'Nehru Jackets', path: '/men', category: 'Nehru Jackets' },
+        { label: 'Kurta Sets', path: '/men', category: 'Kurta Sets' },
+      ],
+    },
+    {
+      id: 'women',
+      label: 'Women',
+      path: '/women',
+      subItems: [
+        { label: 'All Women’s Clothing', path: '/women' },
+        { label: 'Bridal Lehengas', path: '/women', category: 'Bridal Lehengas' },
+        { label: 'Designer Sarees', path: '/women', category: 'Designer Sarees' },
+        { label: 'Anarkali Suits', path: '/women', category: 'Anarkali Suits' },
+        { label: 'Sharara Sets', path: '/women', category: 'Sharara Sets' },
+        { label: 'Wedding Gowns', path: '/women', category: 'Wedding Gowns' },
+      ],
+    },
+    {
+      id: 'boys',
+      label: 'Boys',
+      path: '/boys',
+      subItems: [
+        { label: 'All Boys’ Clothing', path: '/boys' },
+        { label: 'Boys’ Sherwanis', path: '/boys', category: 'Sherwani' },
+        { label: 'Kurta Pajamas', path: '/boys', category: 'Kurta Pajama' },
+        { label: 'Nehru Jacket Sets', path: '/boys', category: 'Nehru Jackets' },
+        { label: 'Indo-Western Outfits', path: '/boys', category: 'Indo-Western' },
+      ],
+    },
+    {
+      id: 'girls',
+      label: 'Girls',
+      path: '/girls',
+      subItems: [
+        { label: 'All Girls’ Clothing', path: '/girls' },
+        { label: 'Lehenga Cholis', path: '/girls', category: 'Lehenga Choli' },
+        { label: 'Anarkali Suits', path: '/girls', category: 'Anarkali Suits' },
+        { label: 'Sharara Sets', path: '/girls', category: 'Sharara Sets' },
+        { label: 'Wedding Gowns', path: '/girls', category: 'Wedding Gowns' },
+        { label: 'Festive Outfits', path: '/girls', category: 'Festive Wear' },
+      ],
+    },
+    {
+      id: 'wedding',
+      label: 'Wedding Edit',
+      path: '/wedding',
+    },
+    ...(hasOffers
+      ? [
+          {
+            id: 'offers',
+            label: 'Offers',
+            path: '/offers',
+          },
+        ]
+      : []),
   ];
 
-  const handleNavClick = (path: string) => {
-    onNavigate(path);
+  const handleNavClick = (path: string, category?: string) => {
+    onNavigate(path, category);
     setMobileMenuOpen(false);
     setUserDropdownOpen(false);
+    setActiveDropdown(null);
   };
 
-  return (
-    <div className="w-full relative z-40">
-      
-      {/* 
-        TOP ANNOUNCEMENT RIBBON
-        Notice: Rendered independently above the sticky header.
-        This completely fixes the zoom overlap issue where the red ribbon 
-        could crush or hide "Royal Threads" when the browser is zoomed in.
-        Includes a dismiss 'x' button for extra screen real estate on zoom!
-      */}
-      {!ribbonDismissed && (
-        <aside aria-label="Promotion" className="w-full bg-gradient-to-r from-[#5E0619] via-[#8B112B] to-[#5E0619] text-[#FFF9F0] text-xs py-2 px-3 sm:px-6 border-b border-[#D4AF70]/40 shadow-sm relative transition-all">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-            
-            {/* Center promotion text */}
-            <div className="flex-1 text-center font-medium tracking-wide flex items-center justify-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF70] shrink-0 animate-pulse" />
-              <span className="line-clamp-1 sm:line-clamp-none">
-                Royal Wedding Season: <strong className="text-[#D4AF70] font-semibold">Complimentary Insured Delivery</strong> on orders over ₹5,000 | Use Code: <span className="underline decoration-[#D4AF70] font-bold tracking-wider">WEDDING20</span> for 20% Off
-              </span>
-              <Sparkles className="w-3.5 h-3.5 text-[#D4AF70] shrink-0 animate-pulse hidden sm:inline" />
-            </div>
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+        setUserDropdownOpen(false);
+        setActiveDropdown(null);
+      }
+    };
+    const handleClickOutside = (e: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setUserDropdownOpen(false);
+        setActiveDropdown(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
-            {/* Dismiss button */}
+  return (
+    <div ref={headerRef} className="w-full relative z-40">
+      {/* 1. Announcement Strip (slim, dismissible, real store rules only) */}
+      {!ribbonDismissed && (
+        <aside
+          aria-label="Store Announcement"
+          className="w-full bg-[#7D1128] text-[#FAF7F2] text-xs py-2 px-4 border-b border-[#D4AF70]/25"
+        >
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+            <p className="flex-1 text-center font-medium tracking-normal truncate text-[12px]">
+              Complimentary delivery across India on orders above{' '}
+              <span className="font-semibold tabular-nums">
+                {settings.currencySymbol}
+                {settings.freeShippingThreshold.toLocaleString('en-IN')}
+              </span>
+              {' · '}
+              Code <span className="font-semibold underline underline-offset-2">ROYAL10</span> for 10% off
+            </p>
             <button
+              type="button"
               onClick={() => setRibbonDismissed(true)}
-              aria-label="Dismiss Announcement"
-              className="p-1 rounded-md text-[#FFF9F0]/80 hover:text-white hover:bg-white/10 transition shrink-0 ml-1"
-              title="Dismiss announcement"
+              aria-label="Dismiss announcement"
+              className="p-1 rounded-md text-[#FAF7F2]/80 hover:text-white hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
-
           </div>
         </aside>
       )}
 
-      {/* 
-        MAIN STICKY BRAND & NAVIGATION BAR
-        Uses min-h-[72px] with responsive padding and shrink-0 on the brand lockup
-        so Royal Threads is NEVER covered or clipped on any zoom level!
-      */}
-      <header className="sticky top-0 w-full bg-[#FFF9F0]/95 dark:bg-[#0D0709]/95 backdrop-blur-md border-b border-[#D4AF70]/30 dark:border-[#D4AF70]/20 shadow-[0_4px_24px_-4px_rgba(139,17,43,0.12)] transition-colors duration-300">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between min-h-[72px] py-2 gap-2 sm:gap-4">
-            
-            {/* Left: Mobile hamburger menu toggle */}
-            <div className="flex items-center lg:hidden shrink-0">
+      {/* 2. Compact Sticky Store Header */}
+      <header className="sticky top-0 w-full bg-[#FAF7F2]/95 dark:bg-[#0C0709]/95 backdrop-blur-md border-b border-[#E5DCCD] dark:border-[#26191D] transition-colors">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16 gap-4">
+            {/* Mobile Hamburger + Wordmark */}
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <button
-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="p-2 rounded-xl text-[#8B112B] dark:text-[#D4AF70] hover:bg-[#EDE1D0]/60 dark:hover:bg-[#1C0F14] transition"
-                aria-label="Toggle Navigation Menu"
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden min-w-[44px] min-h-[44px] -ml-2 flex items-center justify-center rounded-lg text-[#171414] dark:text-[#F6F1EA] hover:bg-[#EFE8DC] dark:hover:bg-[#1B1014] transition-colors cursor-pointer"
+                aria-label="Open navigation menu"
+                aria-expanded={mobileMenuOpen}
               >
-                {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+                <Menu className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleNavClick('/')}
+                className="text-left group flex items-center gap-2.5 shrink-0 cursor-pointer"
+              >
+                {settings.logoUrl ? (
+                  <img
+                    src={settings.logoUrl}
+                    alt={settings.storeName}
+                    className="w-9 h-9 rounded-lg object-cover border border-[#D4AF70]/40 shrink-0"
+                  />
+                ) : null}
+                <div>
+                  <span className="font-royal text-xl sm:text-2xl font-bold tracking-[0.06em] text-[#7D1128] dark:text-[#F6F1EA] block leading-none whitespace-nowrap">
+                    {settings.storeName}
+                  </span>
+                  <span className="hidden sm:block text-[10px] tracking-[0.14em] text-[#6B5D5A] dark:text-[#B8A8A4] uppercase mt-1 whitespace-nowrap">
+                    Every celebration deserves royalty
+                  </span>
+                </div>
               </button>
             </div>
 
-            {/* 
-              Brand Logo & Royal Crest: 
-              shrink-0 and min-w-max guarantees this is never truncated or squeezed!
-            */}
-            <div 
-              onClick={() => handleNavClick('/')}
-              className="cursor-pointer flex items-center gap-2.5 sm:gap-3 group text-left shrink-0 select-none py-1"
-            >
-              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-[#A81B3A] via-[#8B112B] to-[#5E0619] flex items-center justify-center shadow-[0_8px_18px_-2px_rgba(139,17,43,0.5)] border border-[#D4AF70]/60 transition-transform group-hover:scale-105 shrink-0">
-                <Crown className="w-5 h-5 sm:w-6 sm:h-6 text-[#D4AF70]" />
-              </div>
-              <div className="shrink-0">
-                <span className="font-royal text-xl sm:text-2xl md:text-3xl font-extrabold tracking-wider bg-gradient-to-r from-[#8B112B] via-[#C0264A] to-[#8B112B] dark:from-[#D4AF70] dark:via-[#F3DCA8] dark:to-[#D4AF70] bg-clip-text text-transparent block leading-tight">
-                  ROYAL THREADS
-                </span>
-                <p className="text-[9px] sm:text-[10px] md:text-[11px] font-semibold tracking-widest text-[#B88E4B] dark:text-[#D4AF70]/80 uppercase block leading-none mt-0.5">
-                  Every Celebration Deserves Royalty
-                </p>
-              </div>
-            </div>
+            {/* Desktop Top-Level Navigation with Restrained Dropdowns */}
+            <nav aria-label="Main Navigation" className="hidden lg:flex items-center gap-1 xl:gap-2">
+              {navGroups.map((group) => {
+                const isActive = currentPath === group.path;
+                const isOpen = activeDropdown === group.id;
 
-            {/* Desktop Navigation Links */}
-            <nav className="hidden lg:flex items-center space-x-1 xl:space-x-2 text-[13px] font-semibold text-[#171414] dark:text-[#FFF9F0]">
-              {navLinks.map((link) => {
-                const isActive = currentPath === link.path;
                 return (
-                  <button
-                    key={link.path}
-                    onClick={() => handleNavClick(link.path)}
-                    className={`relative px-2.5 xl:px-3 py-1.5 rounded-xl transition-all flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                      isActive 
-                        ? 'text-[#8B112B] dark:text-[#D4AF70] font-bold bg-[#EDE1D0]/70 dark:bg-[#201016] shadow-sm' 
-                        : 'text-[#171414]/80 dark:text-[#FFF9F0]/80 hover:text-[#8B112B] dark:hover:text-[#D4AF70] hover:bg-[#EDE1D0]/40 dark:hover:bg-[#1A0B11]'
-                    }`}
+                  <div
+                    key={group.id}
+                    className="relative"
+                    onMouseEnter={() => group.subItems && setActiveDropdown(group.id)}
+                    onMouseLeave={() => activeDropdown === group.id && setActiveDropdown(null)}
                   >
-                    <span>{link.label}</span>
-                    {link.badge && (
-                      <span className="text-[9px] uppercase px-1.5 py-0.5 rounded-full bg-[#8B112B] text-[#D4AF70] font-bold">
-                        {link.badge}
-                      </span>
+                    <button
+                      type="button"
+                      onClick={() => handleNavClick(group.path)}
+                      aria-expanded={group.subItems ? isOpen : undefined}
+                      className={`px-2.5 xl:px-3 py-2 text-[13px] font-medium whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors cursor-pointer border-b-2 ${
+                        isActive
+                          ? 'border-[#7D1128] dark:border-[#D4AF70] text-[#7D1128] dark:text-[#D4AF70] font-semibold'
+                          : 'border-transparent text-[#2B2423] dark:text-[#E5DDD5] hover:text-[#7D1128] dark:hover:text-[#D4AF70]'
+                      }`}
+                    >
+                      <span>{group.label}</span>
+                      {group.subItems && (
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 opacity-60 transition-transform duration-150 ${
+                            isOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      )}
+                    </button>
+
+                    {group.subItems && isOpen && (
+                      <div
+                        role="menu"
+                        aria-label={`${group.label} subcategories`}
+                        className="absolute left-0 top-full pt-1 w-56 z-50"
+                      >
+                        <div className="bg-white dark:bg-[#150D10] border border-[#E5DCCD] dark:border-[#2B1B22] rounded-xl shadow-lg py-2">
+                          {group.subItems.map((sub) => (
+                            <button
+                              key={`${sub.label}_${sub.category || 'all'}`}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => handleNavClick(sub.path, sub.category)}
+                              className="w-full px-4 py-2 text-left text-[13px] text-[#2B2423] dark:text-[#E5DDD5] hover:bg-[#FAF7F2] dark:hover:bg-[#1E1317] hover:text-[#7D1128] dark:hover:text-[#D4AF70] transition-colors cursor-pointer flex items-center justify-between"
+                            >
+                              <span>{sub.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     )}
-                    {link.highlight && (
-                      <span className="text-[9px] uppercase px-1.5 py-0.5 rounded-full bg-red-600 text-white font-bold animate-pulse">
-                        Sale
-                      </span>
-                    )}
-                  </button>
+                  </div>
                 );
               })}
             </nav>
 
-            {/* Right Action Icons: Search, Wishlist, Bag, Theme Toggle, Profile */}
-            <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
-              
-              {/* Dark Mode / Light Mode Toggle Button */}
+            {/* Utility Controls */}
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               <button
+                type="button"
                 onClick={toggleTheme}
-                aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                className="p-2 sm:p-2.5 rounded-xl text-[#8B112B] dark:text-[#D4AF70] hover:bg-[#EDE1D0]/70 dark:hover:bg-[#221017] transition shadow-sm border border-[#D4AF70]/30 dark:border-[#D4AF70]/20"
-                title={theme === 'dark' ? 'Switch to Royal Day Theme' : 'Switch to Obsidian Night Theme'}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#2B2423] dark:text-[#E5DDD5] hover:bg-[#EFE8DC] dark:hover:bg-[#1B1014] transition-colors cursor-pointer"
+                title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
               >
                 {theme === 'dark' ? (
-                  <Sun className="w-4 h-4 sm:w-5 sm:h-5 text-[#D4AF70] animate-spin-slow" />
+                  <Sun className="w-[18px] h-[18px] text-[#D4AF70]" />
                 ) : (
-                  <Moon className="w-4 h-4 sm:w-5 sm:h-5 text-[#8B112B]" />
+                  <Moon className="w-[18px] h-[18px]" />
                 )}
               </button>
 
-              {/* Search Button */}
               <button
-                onClick={() => onNavigate('/search')}
-                className="p-2 sm:p-2.5 rounded-xl text-[#8B112B] dark:text-[#D4AF70] hover:bg-[#EDE1D0]/70 dark:hover:bg-[#221017] transition shadow-sm"
-                title="Search Collection"
+                type="button"
+                onClick={() => handleNavClick('/search')}
+                aria-label="Search clothing catalog"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#2B2423] dark:text-[#E5DDD5] hover:bg-[#EFE8DC] dark:hover:bg-[#1B1014] transition-colors cursor-pointer"
               >
-                <Search className="w-4 h-4 sm:w-5 sm:h-5" />
+                <Search className="w-[18px] h-[18px]" />
               </button>
 
-              {/* Wishlist Button with Badge */}
               <button
+                type="button"
                 onClick={() => handleNavClick('/wishlist')}
-                className="relative p-2 sm:p-2.5 rounded-xl text-[#8B112B] dark:text-[#D4AF70] hover:bg-[#EDE1D0]/70 dark:hover:bg-[#221017] transition shadow-sm"
-                title="Saved Wishlist"
+                aria-label={`Saved wishlist (${wishlist.length} items)`}
+                className="relative min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#2B2423] dark:text-[#E5DDD5] hover:bg-[#EFE8DC] dark:hover:bg-[#1B1014] transition-colors cursor-pointer"
               >
-                <Heart className="w-4 h-4 sm:w-5 sm:h-5" />
+                <Heart className="w-[18px] h-[18px]" />
                 {wishlist.length > 0 && (
-                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-[#8B112B] dark:bg-[#A81B3A] text-[#D4AF70] border-2 border-[#FFF9F0] dark:border-[#0D0709] text-[10px] font-bold rounded-full flex items-center justify-center shadow-md">
+                  <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 bg-[#7D1128] text-white text-[10px] font-semibold rounded-full flex items-center justify-center tabular-nums">
                     {wishlist.length}
                   </span>
                 )}
               </button>
 
-              {/* Shopping Bag Button with Badge */}
-              <button
-                onClick={() => handleNavClick('/cart')}
-                className="relative p-2 sm:p-2.5 rounded-xl bg-gradient-to-br from-[#A81B3A] via-[#8B112B] to-[#5E0619] text-[#FFF9F0] hover:shadow-[0_8px_20px_-3px_rgba(139,17,43,0.5)] transition transform hover:-translate-y-0.5"
-                title="Shopping Bag"
-              >
-                <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5 text-[#D4AF70]" />
-                {totalItemsCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 bg-[#D4AF70] text-[#171414] font-black text-[11px] rounded-full flex items-center justify-center border-2 border-[#8B112B] shadow">
-                    {totalItemsCount}
-                  </span>
-                )}
-              </button>
-
-              {/* User Account / Profile Dropdown */}
               <div className="relative">
                 <button
+                  type="button"
                   onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                  className="p-1.5 sm:p-2 rounded-xl text-[#8B112B] dark:text-[#D4AF70] hover:bg-[#EDE1D0]/70 dark:hover:bg-[#221017] transition flex items-center gap-1"
-                  title="Account Menu"
+                  aria-label="Account menu"
+                  aria-expanded={userDropdownOpen}
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#2B2423] dark:text-[#E5DDD5] hover:bg-[#EFE8DC] dark:hover:bg-[#1B1014] transition-colors cursor-pointer"
                 >
-                  <div className="w-8 h-8 rounded-full bg-[#EDE1D0] dark:bg-[#201016] border border-[#D4AF70]/70 flex items-center justify-center font-bold text-xs text-[#8B112B] dark:text-[#D4AF70]">
-                    {currentUser?.displayName ? currentUser.displayName[0].toUpperCase() : <UserIcon className="w-4 h-4" />}
-                  </div>
-                  <ChevronDown className="w-3.5 h-3.5 text-[#8B112B]/70 dark:text-[#D4AF70]/70 hidden sm:block" />
+                  {currentUser?.displayName ? (
+                    <span className="w-7 h-7 rounded-full bg-[#EFE8DC] dark:bg-[#26171C] border border-[#D4AF70]/50 text-[#7D1128] dark:text-[#D4AF70] font-semibold text-xs flex items-center justify-center">
+                      {currentUser.displayName[0].toUpperCase()}
+                    </span>
+                  ) : (
+                    <UserIcon className="w-[18px] h-[18px]" />
+                  )}
                 </button>
 
-                {/* Dropdown Menu */}
                 {userDropdownOpen && (
-                  <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#FFF9F0] dark:bg-[#160C10] border border-[#D4AF70]/40 shadow-2xl py-2 z-50 text-sm animate-in fade-in zoom-in-95 duration-150">
+                  <div
+                    role="menu"
+                    aria-label="User account options"
+                    className="absolute right-0 mt-2 w-60 rounded-xl bg-white dark:bg-[#150D10] border border-[#E5DCCD] dark:border-[#2B1B22] shadow-xl py-2 z-50 text-sm"
+                  >
                     {currentUser ? (
                       <>
-                        <div className="px-4 py-3 border-b border-[#EDE1D0] dark:border-[#2C141D]">
-                          <p className="font-bold text-[#8B112B] dark:text-[#D4AF70] truncate">{currentUser.displayName || 'Royal Patron'}</p>
-                          <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{currentUser.email}</p>
-                          {isAdmin && (
-                            <div className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#8B112B] text-[#D4AF70] text-[10px] font-bold">
-                              <Crown className="w-3 h-3" /> Royal Administrator
-                            </div>
-                          )}
+                        <div className="px-4 py-2.5 border-b border-[#EFE8DC] dark:border-[#26191D]">
+                          <p className="font-semibold text-[#171414] dark:text-[#F6F1EA] truncate">
+                            {currentUser.displayName || 'Royal Patron'}
+                          </p>
+                          <p className="text-xs text-[#6B5D5A] dark:text-[#B8A8A4] truncate">
+                            {currentUser.email}
+                          </p>
                         </div>
-                        
-                        <button
-                          onClick={() => handleNavClick('/account')}
-                          className="w-full px-4 py-2 text-left text-gray-700 dark:text-gray-200 hover:bg-[#EDE1D0]/60 dark:hover:bg-[#221017] flex items-center gap-2.5"
-                        >
-                          <UserIcon className="w-4 h-4 text-[#8B112B] dark:text-[#D4AF70]" /> My Royal Profile
-                        </button>
-                        
-                        <button
-                          onClick={() => handleNavClick('/orders')}
-                          className="w-full px-4 py-2 text-left text-gray-700 dark:text-gray-200 hover:bg-[#EDE1D0]/60 dark:hover:bg-[#221017] flex items-center gap-2.5"
-                        >
-                          <Package className="w-4 h-4 text-[#8B112B] dark:text-[#D4AF70]" /> Order History
-                        </button>
 
                         <button
-                          onClick={() => handleNavClick('/track-order')}
-                          className="w-full px-4 py-2 text-left text-gray-700 dark:text-gray-200 hover:bg-[#EDE1D0]/60 dark:hover:bg-[#221017] flex items-center gap-2.5"
+                          type="button"
+                          onClick={() => handleNavClick('/account')}
+                          className="w-full px-4 py-2 text-left text-[13px] text-[#2B2423] dark:text-[#E5DDD5] hover:bg-[#FAF7F2] dark:hover:bg-[#1E1317] flex items-center gap-2.5 cursor-pointer"
                         >
-                          <Compass className="w-4 h-4 text-[#8B112B] dark:text-[#D4AF70]" /> Track Your Order
+                          <UserIcon className="w-4 h-4 text-[#7D1128] dark:text-[#D4AF70]" /> My Profile
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleNavClick('/orders')}
+                          className="w-full px-4 py-2 text-left text-[13px] text-[#2B2423] dark:text-[#E5DDD5] hover:bg-[#FAF7F2] dark:hover:bg-[#1E1317] flex items-center gap-2.5 cursor-pointer"
+                        >
+                          <Package className="w-4 h-4 text-[#7D1128] dark:text-[#D4AF70]" /> Order History
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleNavClick('/track-order')}
+                          className="w-full px-4 py-2 text-left text-[13px] text-[#2B2423] dark:text-[#E5DDD5] hover:bg-[#FAF7F2] dark:hover:bg-[#1E1317] flex items-center gap-2.5 cursor-pointer"
+                        >
+                          <Compass className="w-4 h-4 text-[#7D1128] dark:text-[#D4AF70]" /> Track Order
                         </button>
 
                         {isAdmin && (
                           <button
+                            type="button"
                             onClick={() => handleNavClick('/admin')}
-                            className="w-full px-4 py-2 text-left font-bold text-[#8B112B] dark:text-[#D4AF70] hover:bg-[#EDE1D0] dark:hover:bg-[#221017] flex items-center gap-2.5"
+                            className="w-full px-4 py-2 text-left text-[13px] font-semibold text-[#7D1128] dark:text-[#D4AF70] hover:bg-[#FAF7F2] dark:hover:bg-[#1E1317] flex items-center gap-2.5 cursor-pointer"
                           >
-                            <Crown className="w-4 h-4 text-[#D4AF70]" /> Admin Command Center
+                            <Shield className="w-4 h-4" /> Store Admin
                           </button>
                         )}
 
-                        <div className="border-t border-[#EDE1D0] dark:border-[#2C141D] my-1"></div>
-
+                        <div className="border-t border-[#EFE8DC] dark:border-[#26191D] my-1" />
                         <button
-                          onClick={() => { logout(); setUserDropdownOpen(false); }}
-                          className="w-full px-4 py-2 text-left text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center gap-2.5 font-medium"
+                          type="button"
+                          onClick={() => {
+                            logout();
+                            setUserDropdownOpen(false);
+                          }}
+                          className="w-full px-4 py-2 text-left text-[13px] text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 flex items-center gap-2.5 cursor-pointer"
                         >
                           <LogOut className="w-4 h-4" /> Sign Out
                         </button>
                       </>
                     ) : (
                       <>
-                        <div className="px-4 py-3 border-b border-[#EDE1D0] dark:border-[#2C141D]">
-                          <p className="font-semibold text-gray-900 dark:text-gray-100">Welcome to Royal Threads</p>
-                          <p className="text-xs text-gray-500 dark:text-gray-400">Sign in to save wishlist and track orders</p>
+                        <div className="px-4 py-2.5 border-b border-[#EFE8DC] dark:border-[#26191D]">
+                          <p className="font-semibold text-[#171414] dark:text-[#F6F1EA]">
+                            Welcome to {settings.storeName}
+                          </p>
+                          <p className="text-xs text-[#6B5D5A] dark:text-[#B8A8A4]">
+                            Sign in for wishlist sync & order history
+                          </p>
                         </div>
                         <button
+                          type="button"
                           onClick={() => handleNavClick('/login')}
-                          className="w-full px-4 py-2.5 text-left font-bold text-[#8B112B] dark:text-[#D4AF70] hover:bg-[#EDE1D0]/60 dark:hover:bg-[#221017] flex items-center gap-2"
+                          className="w-full px-4 py-2.5 text-left text-[13px] font-semibold text-[#7D1128] dark:text-[#D4AF70] hover:bg-[#FAF7F2] dark:hover:bg-[#1E1317] flex items-center gap-2.5 cursor-pointer"
                         >
                           <UserIcon className="w-4 h-4" /> Sign In / Register
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleNavClick('/track-order')}
-                          className="w-full px-4 py-2 text-left text-gray-700 dark:text-gray-200 hover:bg-[#EDE1D0]/60 dark:hover:bg-[#221017] flex items-center gap-2"
+                          className="w-full px-4 py-2 text-left text-[13px] text-[#2B2423] dark:text-[#E5DDD5] hover:bg-[#FAF7F2] dark:hover:bg-[#1E1317] flex items-center gap-2.5 cursor-pointer"
                         >
-                          <Compass className="w-4 h-4 text-[#8B112B] dark:text-[#D4AF70]" /> Track Order as Guest
-                        </button>
-                        
-                        <div className="border-t border-[#EDE1D0] dark:border-[#2C141D] my-1"></div>
-                        <button
-                          onClick={() => {
-                            setDemoAdmin();
-                            setUserDropdownOpen(false);
-                            handleNavClick('/admin');
-                          }}
-                          className="w-full px-4 py-2 text-left text-xs font-semibold text-[#8B112B] dark:text-[#D4AF70] hover:bg-[#EDE1D0]/60 dark:hover:bg-[#221017] flex items-center gap-2"
-                        >
-                          <Crown className="w-3.5 h-3.5 text-[#D4AF70]" /> Admin Portal Access
+                          <Compass className="w-4 h-4 text-[#7D1128] dark:text-[#D4AF70]" /> Track Order
                         </button>
                       </>
                     )}
@@ -319,98 +438,140 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPath, onNavigate }) => {
                 )}
               </div>
 
-              {/* Quick Admin Crown Icon */}
               <button
-                onClick={() => handleNavClick('/admin')}
-                className={`p-2 rounded-xl transition ${
-                  isAdmin 
-                    ? 'bg-[#8B112B] text-[#D4AF70] shadow-md border border-[#D4AF70]/50' 
-                    : 'text-[#8B112B]/70 dark:text-[#D4AF70]/70 hover:bg-[#EDE1D0]/50 dark:hover:bg-[#221017]'
-                }`}
-                title="Admin Portal"
+                type="button"
+                onClick={() => handleNavClick('/cart')}
+                aria-label={`Shopping bag (${totalItemsCount} items)`}
+                className="relative min-w-[40px] min-h-[40px] px-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-[#7D1128] text-white hover:bg-[#5E0B1D] transition-colors cursor-pointer"
               >
-                <Crown className="w-4 h-4 sm:w-5 sm:h-5" />
+                <ShoppingBag className="w-[17px] h-[17px]" />
+                {totalItemsCount > 0 && (
+                  <span className="text-xs font-semibold tabular-nums">{totalItemsCount}</span>
+                )}
               </button>
-
             </div>
           </div>
         </div>
+      </header>
 
-        {/* Mobile Drawer Menu with Dark Mode support */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden bg-[#FFF9F0] dark:bg-[#160C10] border-t border-[#D4AF70]/30 dark:border-[#D4AF70]/20 px-4 pt-3 pb-6 space-y-2 shadow-2xl animate-in slide-in-from-top-4 duration-200">
-            <div className="grid grid-cols-2 gap-2 pb-3 border-b border-[#EDE1D0] dark:border-[#2C141D]">
-              <button
-                onClick={() => handleNavClick('/men')}
-                className="py-2.5 px-3 rounded-xl bg-[#EDE1D0]/60 dark:bg-[#221017] text-xs font-bold text-[#8B112B] dark:text-[#D4AF70] text-center"
-              >
-                Men's Wear
-              </button>
-              <button
-                onClick={() => handleNavClick('/women')}
-                className="py-2.5 px-3 rounded-xl bg-[#EDE1D0]/60 dark:bg-[#221017] text-xs font-bold text-[#8B112B] dark:text-[#D4AF70] text-center"
-              >
-                Women's Wear
-              </button>
-              <button
-                onClick={() => handleNavClick('/boys')}
-                className="py-2.5 px-3 rounded-xl bg-[#EDE1D0]/60 dark:bg-[#221017] text-xs font-bold text-[#8B112B] dark:text-[#D4AF70] text-center"
-              >
-                Boys' Collection
-              </button>
-              <button
-                onClick={() => handleNavClick('/girls')}
-                className="py-2.5 px-3 rounded-xl bg-[#EDE1D0]/60 dark:bg-[#221017] text-xs font-bold text-[#8B112B] dark:text-[#D4AF70] text-center"
-              >
-                Girls' Collection
-              </button>
-            </div>
+      {/* Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile Navigation Menu"
+        >
+          <div
+            className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
+            onClick={() => setMobileMenuOpen(false)}
+          />
 
-            <div className="py-2 space-y-1">
-              {navLinks.map((link) => (
+          <div className="relative w-full max-w-xs bg-[#FAF7F2] dark:bg-[#0C0709] h-full flex flex-col justify-between overflow-y-auto shadow-2xl border-r border-[#E5DCCD] dark:border-[#26191D]">
+            <div className="p-5 space-y-5">
+              <div className="flex items-center justify-between pb-4 border-b border-[#E5DCCD] dark:border-[#26191D]">
+                <span className="font-royal text-xl font-bold tracking-wider text-[#7D1128] dark:text-[#F6F1EA]">
+                  {settings.storeName}
+                </span>
                 <button
-                  key={link.path}
-                  onClick={() => handleNavClick(link.path)}
-                  className={`w-full text-left px-3 py-2.5 rounded-xl font-medium text-sm flex items-center justify-between transition ${
-                    currentPath === link.path
-                      ? 'bg-[#8B112B] text-[#FFF9F0] font-bold'
-                      : 'text-[#171414] dark:text-[#FFF9F0] hover:bg-[#EDE1D0]/50 dark:hover:bg-[#221017]'
-                  }`}
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#171414] dark:text-[#F6F1EA] hover:bg-[#EFE8DC] dark:hover:bg-[#1B1014] cursor-pointer"
                 >
-                  <span>{link.label}</span>
-                  {link.badge && (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D4AF70] text-[#171414] font-bold">
-                      {link.badge}
-                    </span>
-                  )}
+                  <X className="w-5 h-5" />
                 </button>
-              ))}
+              </div>
+
+              <div className="space-y-1">
+                {navGroups.map((group) => {
+                  const isExpanded = expandedMobileGroup === group.id;
+                  return (
+                    <div
+                      key={group.id}
+                      className="border-b border-[#EFE8DC] dark:border-[#1E1317] last:border-none"
+                    >
+                      <div className="flex items-center justify-between min-h-[46px]">
+                        <button
+                          type="button"
+                          onClick={() => handleNavClick(group.path)}
+                          className={`flex-1 py-2.5 text-left text-sm font-medium cursor-pointer ${
+                            currentPath === group.path
+                              ? 'text-[#7D1128] dark:text-[#D4AF70] font-semibold'
+                              : 'text-[#171414] dark:text-[#F6F1EA]'
+                          }`}
+                        >
+                          {group.label}
+                        </button>
+                        {group.subItems && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedMobileGroup(isExpanded ? null : group.id)
+                            }
+                            aria-label={`Expand ${group.label}`}
+                            aria-expanded={isExpanded}
+                            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#6B5D5A] dark:text-[#B8A8A4] cursor-pointer"
+                          >
+                            <ChevronRight
+                              className={`w-4 h-4 transition-transform ${
+                                isExpanded ? 'rotate-90 text-[#7D1128] dark:text-[#D4AF70]' : ''
+                              }`}
+                            />
+                          </button>
+                        )}
+                      </div>
+
+                      {group.subItems && isExpanded && (
+                        <div className="pb-3 pl-3 space-y-1">
+                          {group.subItems.map((sub) => (
+                            <button
+                              key={`${sub.label}_${sub.category || 'all'}`}
+                              type="button"
+                              onClick={() => handleNavClick(sub.path, sub.category)}
+                              className="w-full py-2 px-3 rounded-lg text-left text-xs text-[#4A413F] dark:text-[#D2C7C3] hover:bg-[#EFE8DC] dark:hover:bg-[#1B1014] cursor-pointer"
+                            >
+                              {sub.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="pt-3 border-t border-[#EDE1D0] dark:border-[#2C141D] flex items-center justify-between text-xs">
-              <button
-                onClick={() => handleNavClick('/track-order')}
-                className="py-2 px-3 rounded-xl border border-[#D4AF70]/40 text-[#8B112B] dark:text-[#D4AF70] font-semibold text-center"
-              >
-                Track Order
-              </button>
-              <button
-                onClick={toggleTheme}
-                className="py-2 px-3 rounded-xl bg-[#EDE1D0] dark:bg-[#221017] text-[#8B112B] dark:text-[#D4AF70] font-semibold text-center flex items-center gap-1.5"
-              >
-                {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                <span>{theme === 'dark' ? 'Light Theme' : 'Dark Theme'}</span>
-              </button>
-              <button
-                onClick={() => handleNavClick('/admin')}
-                className="py-2 px-3 rounded-xl bg-[#8B112B] text-[#D4AF70] font-bold text-center flex items-center gap-1"
-              >
-                <Crown className="w-3.5 h-3.5" /> Admin
-              </button>
+            <div className="p-5 border-t border-[#E5DCCD] dark:border-[#26191D] space-y-3 bg-[#F3EDE3]/60 dark:bg-[#130A0E]">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleNavClick('/track-order')}
+                  className="min-h-[44px] px-3 rounded-lg border border-[#D6CBB8] dark:border-[#36242A] text-xs font-medium text-[#171414] dark:text-[#F6F1EA] cursor-pointer"
+                >
+                  Track Order
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNavClick(currentUser ? '/account' : '/login')}
+                  className="min-h-[44px] px-3 rounded-lg bg-[#7D1128] text-white text-xs font-medium cursor-pointer"
+                >
+                  {currentUser ? 'Account' : 'Sign In'}
+                </button>
+              </div>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => handleNavClick('/admin')}
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-[#7D1128] dark:border-[#D4AF70] text-xs font-semibold text-[#7D1128] dark:text-[#D4AF70] cursor-pointer"
+                >
+                  Store Admin
+                </button>
+              )}
             </div>
           </div>
-        )}
-      </header>
+        </div>
+      )}
     </div>
   );
 };

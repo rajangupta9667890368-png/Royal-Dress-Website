@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { CartItem, Product } from '../types';
 import { useAuth } from './AuthContext';
+import { useStore } from './StoreContext';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from '../services/firebase';
 
@@ -15,6 +16,7 @@ interface CartContextType {
   totalItemsCount: number;
   subtotal: number;
   discount: number;
+  taxAmount: number;
   couponCode: string;
   applyCoupon: (code: string) => { success: boolean; message: string };
   removeCoupon: () => void;
@@ -25,11 +27,9 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
-const FREE_SHIPPING_THRESHOLD = 5000;
-const STANDARD_DELIVERY_CHARGE = 250;
-
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser } = useAuth();
+  const { settings } = useStore();
   const [items, setItems] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem('royal_threads_cart');
@@ -42,49 +42,67 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [couponCode, setCouponCode] = useState<string>('');
   const [couponDiscountPercent, setCouponDiscountPercent] = useState<number>(0);
 
-  // Sync to localStorage
+  // Sync to localStorage & Firestore carts collection
   useEffect(() => {
     localStorage.setItem('royal_threads_cart', JSON.stringify(items));
     if (currentUser) {
-      // Sync with Firestore carts collection
       const cartDocRef = doc(db, 'carts', currentUser.uid);
-      setDoc(cartDocRef, {
-        userId: currentUser.uid,
-        items,
-        updatedAt: new Date().toISOString()
-      }, { merge: true }).catch(err => console.warn('Cart sync note:', err));
+      setDoc(
+        cartDocRef,
+        {
+          userId: currentUser.uid,
+          items,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      ).catch((err) => console.warn('Cart sync note:', err));
     }
   }, [items, currentUser]);
 
-  // Load from Firestore if logged in and local was empty
+  // Merge remote cart from Firestore when user logs in
   useEffect(() => {
-    if (currentUser && items.length === 0) {
-      const loadRemoteCart = async () => {
-        try {
-          const cartDocRef = doc(db, 'carts', currentUser.uid);
-          const snap = await getDoc(cartDocRef);
-          if (snap.exists() && snap.data().items && snap.data().items.length > 0) {
-            setItems(snap.data().items);
+    if (!currentUser) return;
+    let active = true;
+    const loadRemoteCart = async () => {
+      try {
+        const cartDocRef = doc(db, 'carts', currentUser.uid);
+        const snap = await getDoc(cartDocRef);
+        if (!active || !snap.exists()) return;
+        const remoteItems = (snap.data().items || []) as CartItem[];
+        if (remoteItems.length === 0) return;
+
+        setItems((prevLocal) => {
+          if (prevLocal.length === 0) return remoteItems;
+          const merged = [...prevLocal];
+          for (const rItem of remoteItems) {
+            const idx = merged.findIndex((i) => i.id === rItem.id);
+            if (idx === -1) {
+              merged.push(rItem);
+            }
           }
-        } catch (e) {
-          console.warn('Could not restore remote cart:', e);
-        }
-      };
-      loadRemoteCart();
-    }
+          return merged;
+        });
+      } catch (e) {
+        console.warn('Could not restore remote cart:', e);
+      }
+    };
+    loadRemoteCart();
+    return () => {
+      active = false;
+    };
   }, [currentUser]);
 
   const addToCart = (product: Product, size: string, color: string, quantity = 1) => {
-    setItems(prevItems => {
+    setItems((prevItems) => {
       const cartItemId = `${product.id}_${size}_${color}`;
-      const existingIndex = prevItems.findIndex(i => i.id === cartItemId);
+      const existingIndex = prevItems.findIndex((i) => i.id === cartItemId);
 
       if (existingIndex > -1) {
         const updated = [...prevItems];
         const newQty = updated[existingIndex].quantity + quantity;
         updated[existingIndex] = {
           ...updated[existingIndex],
-          quantity: Math.min(newQty, product.stock || 10)
+          quantity: Math.min(newQty, product.stock || 10),
         };
         return updated;
       } else {
@@ -99,7 +117,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           color,
           quantity: Math.min(quantity, product.stock || 10),
           department: product.department,
-          category: product.category
+          category: product.category,
+          fulfillmentType: product.fulfillmentType || 'own_inventory',
         };
         return [...prevItems, newItem];
       }
@@ -107,7 +126,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const removeFromCart = (cartItemId: string) => {
-    setItems(prev => prev.filter(i => i.id !== cartItemId));
+    setItems((prev) => prev.filter((i) => i.id !== cartItemId));
   };
 
   const updateQuantity = (cartItemId: string, quantity: number) => {
@@ -115,27 +134,31 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       removeFromCart(cartItemId);
       return;
     }
-    setItems(prev => prev.map(item => item.id === cartItemId ? { ...item, quantity } : item));
+    setItems((prev) => prev.map((item) => (item.id === cartItemId ? { ...item, quantity } : item)));
   };
 
   const updateSize = (cartItemId: string, newSize: string) => {
-    setItems(prev => prev.map(item => {
-      if (item.id === cartItemId) {
-        const newId = `${item.productId}_${newSize}_${item.color}`;
-        return { ...item, id: newId, size: newSize };
-      }
-      return item;
-    }));
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.id === cartItemId) {
+          const newId = `${item.productId}_${newSize}_${item.color}`;
+          return { ...item, id: newId, size: newSize };
+        }
+        return item;
+      })
+    );
   };
 
   const updateColor = (cartItemId: string, newColor: string) => {
-    setItems(prev => prev.map(item => {
-      if (item.id === cartItemId) {
-        const newId = `${item.productId}_${item.size}_${newColor}`;
-        return { ...item, id: newId, color: newColor };
-      }
-      return item;
-    }));
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.id === cartItemId) {
+          const newId = `${item.productId}_${item.size}_${newColor}`;
+          return { ...item, id: newId, color: newColor };
+        }
+        return item;
+      })
+    );
   };
 
   const clearCart = () => {
@@ -143,6 +166,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCouponCode('');
     setCouponDiscountPercent(0);
     localStorage.removeItem('royal_threads_cart');
+    if (currentUser) {
+      setDoc(
+        doc(db, 'carts', currentUser.uid),
+        { userId: currentUser.uid, items: [], updatedAt: new Date().toISOString() },
+        { merge: true }
+      ).catch((err) => console.warn('Cart clear sync note:', err));
+    }
   };
 
   const applyCoupon = (code: string) => {
@@ -165,11 +195,27 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCouponDiscountPercent(0);
   };
 
+  const freeShippingThreshold = settings.freeShippingThreshold ?? 5000;
+  const standardDeliveryCharge = settings.standardDeliveryCharge ?? 250;
+
   const totalItemsCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const discount = Math.round((subtotal * couponDiscountPercent) / 100);
-  const deliveryCharge = (subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD) ? 0 : STANDARD_DELIVERY_CHARGE;
-  const finalTotal = Math.max(0, subtotal - discount + deliveryCharge);
+  const discountedSubtotal = Math.max(0, subtotal - discount);
+
+  let taxAmount = 0;
+  if (settings.gstEnabled && settings.gstPercent > 0) {
+    if (settings.taxInclusive) {
+      taxAmount = Math.round(discountedSubtotal - discountedSubtotal / (1 + settings.gstPercent / 100));
+    } else {
+      taxAmount = Math.round((discountedSubtotal * settings.gstPercent) / 100);
+    }
+  }
+
+  const deliveryCharge = subtotal === 0 || subtotal >= freeShippingThreshold ? 0 : standardDeliveryCharge;
+  const finalTotal = settings.taxInclusive
+    ? Math.max(0, discountedSubtotal + deliveryCharge)
+    : Math.max(0, discountedSubtotal + taxAmount + deliveryCharge);
 
   return (
     <CartContext.Provider
@@ -184,12 +230,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         totalItemsCount,
         subtotal,
         discount,
+        taxAmount,
         couponCode,
         applyCoupon,
         removeCoupon,
         deliveryCharge,
         finalTotal,
-        freeShippingThreshold: FREE_SHIPPING_THRESHOLD
+        freeShippingThreshold,
       }}
     >
       {children}

@@ -2,25 +2,42 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    
+
     // Default deny
     match /{allPaths=**} {
       allow read, write: if false;
     }
 
-    // Public read for royal garment photography; Admin write
+    function isStorageAdmin() {
+      return request.auth != null && (
+        (request.auth.token.email == 'rajan.gupta.96678@gmail.com' && request.auth.token.email_verified == true) ||
+        firestore.exists(/databases/ai-studio-royalthreadsprem-ad27f962-dcb5-4d54-9c3d-3deabd81ca46/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidImageUpload() {
+      return request.resource == null || (
+        request.resource.size < 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*')
+      );
+    }
+
+    // Public read for royal garment photography; Verified Admin write
     match /products/{allPaths=**} {
       allow read: if true;
-      allow write: if request.auth != null && (
-        request.auth.token.email == 'rajan.gupta.96678@gmail.com' ||
-        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
-      );
+      allow write: if isStorageAdmin() && isValidImageUpload();
+    }
+
+    // Store branding logo uploads; Public read, Admin write
+    match /store/{allPaths=**} {
+      allow read: if true;
+      allow write: if isStorageAdmin() && isValidImageUpload();
     }
 
     // Customer profile media (e.g. measurement photos, avatars)
     match /users/{userId}/{allPaths=**} {
-      allow read: if request.auth != null && (request.auth.uid == userId || request.auth.token.email == 'rajan.gupta.96678@gmail.com');
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow read: if request.auth != null && (request.auth.uid == userId || isStorageAdmin());
+      allow write: if request.auth != null && request.auth.uid == userId && isValidImageUpload();
     }
   }
 }

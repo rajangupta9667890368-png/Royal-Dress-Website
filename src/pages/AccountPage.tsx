@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   User, 
   Crown, 
@@ -30,6 +30,18 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
   const [pinCode, setPinCode] = useState(userProfile?.pinCode || '');
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  useEffect(() => {
+    if (userProfile) {
+      setDisplayName(userProfile.displayName || currentUser?.displayName || '');
+      setPhone(userProfile.phone || '');
+      setAddress(userProfile.address || '');
+      setCity(userProfile.city || '');
+      setState(userProfile.state || '');
+      setPinCode(userProfile.pinCode || '');
+    }
+  }, [userProfile, currentUser]);
 
   if (!currentUser) {
     return (
@@ -50,6 +62,7 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setSaveError('');
     try {
       await updateCustomerProfile({
         displayName,
@@ -61,8 +74,8 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
       });
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
-    } catch (e) {
-      console.warn('Profile save note:', e);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save your profile changes.');
     } finally {
       setSaving(false);
     }
@@ -160,6 +173,12 @@ export const AccountPage: React.FC<AccountPageProps> = ({ onNavigate }) => {
           <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
             <Check className="w-4 h-4" />
             <span>Your profile details have been saved successfully to your Royal Threads account!</span>
+          </div>
+        )}
+
+        {saveError && (
+          <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 text-xs font-semibold">
+            {saveError}
           </div>
         )}
 

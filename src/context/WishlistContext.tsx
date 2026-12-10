@@ -1,7 +1,11 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { WishlistItem, Product } from '../types';
 import { useAuth } from './AuthContext';
-import { fetchUserWishlist, addToWishlist as apiAddToWishlist, removeFromWishlist as apiRemoveFromWishlist } from '../services/wishlistService';
+import {
+  fetchUserWishlist,
+  addToWishlist as apiAddToWishlist,
+  removeFromWishlist as apiRemoveFromWishlist,
+} from '../services/wishlistService';
 
 interface WishlistContextType {
   wishlist: WishlistItem[];
@@ -27,29 +31,41 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     localStorage.setItem('royal_threads_wishlist', JSON.stringify(wishlist));
   }, [wishlist]);
 
-  // Load from Firestore if user logs in
   useEffect(() => {
-    if (currentUser) {
-      const loadRemote = async () => {
-        try {
-          const items = await fetchUserWishlist(currentUser.uid);
-          if (items.length > 0) {
-            setWishlist(items);
-          }
-        } catch (e) {
-          console.warn('Could not fetch user wishlist:', e);
-        }
-      };
-      loadRemote();
+    if (!currentUser) {
+      return;
     }
+
+    let active = true;
+    const loadRemote = async () => {
+      try {
+        const items = await fetchUserWishlist(currentUser.uid);
+        if (!active) return;
+        setWishlist((prevLocal) => {
+          const combined = [...items];
+          for (const localItem of prevLocal) {
+            if (!combined.some((r) => r.productId === localItem.productId)) {
+              combined.push(localItem);
+            }
+          }
+          return combined;
+        });
+      } catch (e) {
+        console.warn('Could not fetch user wishlist:', e);
+      }
+    };
+    loadRemote();
+    return () => {
+      active = false;
+    };
   }, [currentUser]);
 
   const isInWishlist = (productId: string) => {
-    return wishlist.some(item => item.productId === productId);
+    return wishlist.some((item) => item.productId === productId);
   };
 
   const toggleWishlist = async (product: Product) => {
-    const existing = wishlist.find(item => item.productId === product.id);
+    const existing = wishlist.find((item) => item.productId === product.id);
     if (existing) {
       await removeFromWishlistById(product.id);
     } else {
@@ -62,15 +78,15 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         originalPrice: product.originalPrice,
         department: product.department,
         category: product.category,
-        addedAt: new Date().toISOString()
+        addedAt: new Date().toISOString(),
       };
 
-      setWishlist(prev => [newItem, ...prev]);
+      setWishlist((prev) => [newItem, ...prev]);
 
       if (currentUser) {
         try {
           const savedItem = await apiAddToWishlist(currentUser.uid, product);
-          setWishlist(prev => prev.map(item => item.id === newItem.id ? savedItem : item));
+          setWishlist((prev) => prev.map((item) => (item.id === newItem.id ? savedItem : item)));
         } catch (e) {
           console.warn('Firestore wishlist add notice:', e);
         }
@@ -79,8 +95,8 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const removeFromWishlistById = async (productId: string) => {
-    const item = wishlist.find(i => i.productId === productId);
-    setWishlist(prev => prev.filter(i => i.productId !== productId));
+    const item = wishlist.find((i) => i.productId === productId);
+    setWishlist((prev) => prev.filter((i) => i.productId !== productId));
 
     if (currentUser && item && !item.id.startsWith('wish_')) {
       try {
@@ -97,7 +113,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         wishlist,
         toggleWishlist,
         isInWishlist,
-        removeFromWishlistById
+        removeFromWishlistById,
       }}
     >
       {children}

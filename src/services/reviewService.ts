@@ -1,9 +1,10 @@
-import { 
-  collection, 
-  getDocs, 
-  addDoc, 
-  query, 
-  where 
+import {
+  collection,
+  getDocs,
+  addDoc,
+  query,
+  where,
+  limit,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { ProductReview } from '../types';
@@ -12,10 +13,10 @@ const REVIEWS_COLLECTION = 'reviews';
 
 export async function fetchProductReviews(productId: string): Promise<ProductReview[]> {
   try {
-    const q = query(collection(db, REVIEWS_COLLECTION), where('productId', '==', productId));
+    const q = query(collection(db, REVIEWS_COLLECTION), where('productId', '==', productId), limit(50));
     const snapshot = await getDocs(q);
     const reviews: ProductReview[] = [];
-    snapshot.forEach(docSnap => {
+    snapshot.forEach((docSnap) => {
       reviews.push({ id: docSnap.id, ...docSnap.data() } as ProductReview);
     });
     return reviews.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -28,8 +29,12 @@ export async function fetchProductReviews(productId: string): Promise<ProductRev
 export async function addProductReview(reviewData: Omit<ProductReview, 'id'>): Promise<string> {
   try {
     const docRef = await addDoc(collection(db, REVIEWS_COLLECTION), {
-      ...reviewData,
-      createdAt: new Date().toISOString()
+      productId: reviewData.productId,
+      userId: reviewData.userId,
+      userName: reviewData.userName,
+      rating: reviewData.rating,
+      comment: reviewData.comment.trim(),
+      createdAt: new Date().toISOString(),
     });
     return docRef.id;
   } catch (error) {

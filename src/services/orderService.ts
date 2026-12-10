@@ -1,39 +1,84 @@
-import { 
-  collection, 
-  getDocs, 
-  getDoc, 
-  doc, 
-  setDoc,
-  addDoc, 
-  updateDoc, 
-  query, 
-  where, 
-  orderBy,
-  runTransaction
+import {
+  collection,
+  getDocs,
+  getDoc,
+  doc,
+  updateDoc,
+  query,
+  where,
+  limit,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
-import { Order, OrderStatus } from '../types';
+import { Order, OrderStatus, OrderTracking } from '../types';
 
 const ORDERS_COLLECTION = 'orders';
+const ORDER_TRACKING_COLLECTION = 'orderTracking';
 
 export async function createOrder(orderData: Omit<Order, 'id'>): Promise<string> {
   try {
-    // Save order keyed by orderNumber for O(1) direct document access and tracking
+    const now = new Date().toISOString();
     const orderDocRef = doc(db, ORDERS_COLLECTION, orderData.orderNumber);
-    await setDoc(orderDocRef, {
-      ...orderData,
-      createdAt: new Date().toISOString()
-    });
+    const trackingDocRef = doc(db, ORDER_TRACKING_COLLECTION, orderData.orderNumber);
 
-    // Attempt to decrement stock for items in product collection
+    const orderPayload: Record<string, any> = {
+      orderNumber: orderData.orderNumber,
+      userId: orderData.userId,
+      customerName: orderData.customerName,
+      customerEmail: orderData.customerEmail,
+      customerPhone: orderData.customerPhone,
+      shippingAddress: orderData.shippingAddress,
+      items: orderData.items,
+      subtotal: orderData.subtotal,
+      discount: orderData.discount,
+      couponCode: orderData.couponCode || '',
+      taxAmount: orderData.taxAmount ?? 0,
+      deliveryCharge: orderData.deliveryCharge,
+      finalTotal: orderData.finalTotal,
+      paymentMethod: orderData.paymentMethod,
+      paymentStatus: orderData.paymentStatus,
+      orderStatus: orderData.orderStatus,
+      fulfillmentType: orderData.fulfillmentType || 'own_inventory',
+      supplierId: orderData.supplierId || '',
+      vendorId: orderData.vendorId || '',
+      serverVerified: Boolean(orderData.serverVerified),
+      quoteSignature: orderData.quoteSignature || '',
+      trackingNumber: orderData.trackingNumber,
+      estimatedDelivery: orderData.estimatedDelivery,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const totalItemCount = orderData.items.reduce((sum, item) => sum + item.quantity, 0);
+    const trackingPayload: OrderTracking = {
+      orderNumber: orderData.orderNumber,
+      orderStatus: orderData.orderStatus,
+      trackingNumber: orderData.trackingNumber,
+      estimatedDelivery: orderData.estimatedDelivery,
+      destinationCity: orderData.shippingAddress.city,
+      destinationState: orderData.shippingAddress.state,
+      fulfillmentType: orderData.fulfillmentType || 'own_inventory',
+      itemCount: Math.max(1, totalItemCount),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const batch = writeBatch(db);
+    batch.set(orderDocRef, orderPayload);
+    batch.set(trackingDocRef, trackingPayload);
+    await batch.commit();
+
+    // Decrement product inventory after order persistence
     for (const item of orderData.items) {
       try {
         const productRef = doc(db, 'products', item.productId);
         const prodSnap = await getDoc(productRef);
         if (prodSnap.exists()) {
-          const currentStock = prodSnap.data().stock || 0;
+          const currentStock = Number(prodSnap.data().stock || 0);
           const newStock = Math.max(0, currentStock - item.quantity);
-          await updateDoc(productRef, { stock: newStock });
+          if (newStock < currentStock) {
+            await updateDoc(productRef, { stock: newStock });
+          }
         }
       } catch (err) {
         console.warn('Inventory decrement notice:', err);
@@ -49,13 +94,12 @@ export async function createOrder(orderData: Omit<Order, 'id'>): Promise<string>
 
 export async function fetchOrdersByUser(userId: string): Promise<Order[]> {
   try {
-    const q = query(collection(db, ORDERS_COLLECTION), where('userId', '==', userId));
+    const q = query(collection(db, ORDERS_COLLECTION), where('userId', '==', userId), limit(100));
     const snapshot = await getDocs(q);
     const orders: Order[] = [];
-    snapshot.forEach(docSnap => {
+    snapshot.forEach((docSnap) => {
       orders.push({ id: docSnap.id, ...docSnap.data() } as Order);
     });
-    // Sort descending by date
     return orders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, ORDERS_COLLECTION);
@@ -65,10 +109,10 @@ export async function fetchOrdersByUser(userId: string): Promise<Order[]> {
 
 export async function fetchAllOrders(): Promise<Order[]> {
   try {
-    const q = collection(db, ORDERS_COLLECTION);
+    const q = query(collection(db, ORDERS_COLLECTION), limit(150));
     const snapshot = await getDocs(q);
     const orders: Order[] = [];
-    snapshot.forEach(docSnap => {
+    snapshot.forEach((docSnap) => {
       orders.push({ id: docSnap.id, ...docSnap.data() } as Order);
     });
     return orders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -80,34 +124,37 @@ export async function fetchAllOrders(): Promise<Order[]> {
 
 export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
   try {
-    const docRef = doc(db, ORDERS_COLLECTION, orderId);
-    await updateDoc(docRef, { orderStatus: status });
+    const now = new Date().toISOString();
+    const orderDocRef = doc(db, ORDERS_COLLECTION, orderId);
+    const trackingDocRef = doc(db, ORDER_TRACKING_COLLECTION, orderId);
+
+    await updateDoc(orderDocRef, { orderStatus: status, updatedAt: now });
+
+    try {
+      await updateDoc(trackingDocRef, { orderStatus: status, updatedAt: now });
+    } catch (trackingErr) {
+      console.warn('Order tracking sync notice:', trackingErr);
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${ORDERS_COLLECTION}/${orderId}`);
     throw error;
   }
 }
 
-export async function fetchOrderByNumber(orderNumber: string): Promise<Order | null> {
+export async function fetchOrderTrackingByNumber(orderNumber: string): Promise<OrderTracking | null> {
   try {
     const cleanNum = orderNumber.trim();
-    // 1. Direct O(1) document get (orderId == orderNumber)
-    const directDocRef = doc(db, ORDERS_COLLECTION, cleanNum);
-    const directSnap = await getDoc(directDocRef);
-    if (directSnap.exists()) {
-      return { id: directSnap.id, ...directSnap.data() } as Order;
-    }
-
-    // 2. Query fallback if stored under random auto-id
-    const q = query(collection(db, ORDERS_COLLECTION), where('orderNumber', '==', cleanNum));
-    const snapshot = await getDocs(q);
-    if (snapshot.empty) {
+    if (!cleanNum || !/^[a-zA-Z0-9_-]+$/.test(cleanNum)) {
       return null;
     }
-    const docSnap = snapshot.docs[0];
-    return { id: docSnap.id, ...docSnap.data() } as Order;
+    const trackingRef = doc(db, ORDER_TRACKING_COLLECTION, cleanNum);
+    const trackingSnap = await getDoc(trackingRef);
+    if (!trackingSnap.exists()) {
+      return null;
+    }
+    return trackingSnap.data() as OrderTracking;
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, `${ORDERS_COLLECTION}/${orderNumber}`);
+    handleFirestoreError(error, OperationType.GET, `${ORDER_TRACKING_COLLECTION}/${orderNumber}`);
     return null;
   }
 }

@@ -5,7 +5,7 @@ export async function subscribeNewsletter(email: string): Promise<string> {
   try {
     const docRef = await addDoc(collection(db, 'newsletterSubscribers'), {
       email: email.trim().toLowerCase(),
-      subscribedAt: new Date().toISOString()
+      subscribedAt: new Date().toISOString(),
     });
     return docRef.id;
   } catch (error) {
@@ -25,9 +25,13 @@ export interface ContactInquiryInput {
 export async function submitContactInquiry(inquiry: ContactInquiryInput): Promise<string> {
   try {
     const docRef = await addDoc(collection(db, 'contactInquiries'), {
-      ...inquiry,
+      name: inquiry.name.trim(),
+      email: inquiry.email.trim(),
+      phone: (inquiry.phone || '').trim(),
+      subject: inquiry.subject.trim(),
+      message: inquiry.message.trim(),
       status: 'new',
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
     });
     return docRef.id;
   } catch (error) {

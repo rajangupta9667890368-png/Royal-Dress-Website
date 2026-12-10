@@ -30,18 +30,26 @@ import {
   CheckCircle2,
   Sliders,
   ChevronDown,
-  Layers
+  Layers,
+  Upload,
+  AlertCircle,
+  Lock
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { Product, Order, Department, OrderStatus } from '../types';
-import { 
-  fetchProducts, 
-  createProduct, 
-  updateProduct, 
-  deleteProduct, 
-  seedInitialProducts 
+import { useStore } from '../context/StoreContext';
+import { Product, Order, Department, OrderStatus, FulfillmentType, ProductStatus, Supplier } from '../types';
+import {
+  fetchProducts,
+  createProduct,
+  updateProduct,
+  deleteProduct,
+  seedInitialProducts
 } from '../services/productService';
 import { fetchAllOrders, updateOrderStatus } from '../services/orderService';
+import { fetchSuppliers } from '../services/supplierService';
+import { uploadImageAsset } from '../services/storageService';
+import { StoreConfigPanel } from '../components/admin/StoreConfigPanel';
+import { SuppliersPanel } from '../components/admin/SuppliersPanel';
 
 interface AdminDashboardProps {
   onNavigate: (path: string) => void;
@@ -49,15 +57,23 @@ interface AdminDashboardProps {
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRefreshCatalog }) => {
-  const { currentUser, isAdmin, setDemoAdmin } = useAuth();
+  const { currentUser, isAdmin, loginWithGoogle } = useAuth();
+  const { settings } = useStore();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'orders' | 'customers'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'orders' | 'customers' | 'suppliers' | 'settings'>('overview');
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Status feedback message
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // Status feedback toast & inline confirmation modal
+  const [toastState, setToastState] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [uploadingImagePct, setUploadingImagePct] = useState<number | null>(null);
 
   // Product Filter & Sorting in Products Tab
   const [productSearch, setProductSearch] = useState('');
@@ -98,7 +114,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
     isWeddingSpecial: true,
     isNewArrival: false,
     isBestSeller: false,
-    featured: false
+    featured: false,
+    fulfillmentType: 'own_inventory' as FulfillmentType,
+    supplierId: '',
+    status: 'active' as ProductStatus,
   });
 
   // Modal custom inputs
@@ -110,22 +129,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
   const [orderFilter, setOrderFilter] = useState<string>('all');
   const [seedingLoading, setSeedingLoading] = useState(false);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+  const showToast = (text: string, isError = false) => {
+    setToastState({ text, isError });
+    setTimeout(() => setToastState(null), 4000);
   };
 
   const loadData = async () => {
+    if (!isAdmin) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
-      const [fetchedProducts, fetchedOrders] = await Promise.all([
+      const [fetchedProducts, fetchedOrders, fetchedSuppliers] = await Promise.all([
         fetchProducts(),
-        fetchAllOrders()
+        fetchAllOrders(),
+        fetchSuppliers().catch(() => [] as Supplier[]),
       ]);
       setProducts(fetchedProducts);
       setOrders(fetchedOrders);
+      setSuppliers(fetchedSuppliers);
     } catch (e) {
       console.warn('Admin load note:', e);
+      showToast('Failed to load some admin data. Verify Firestore rules & sign-in status.', true);
     } finally {
       setLoading(false);
     }
@@ -133,29 +159,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [isAdmin]);
 
   // Quick Inline Actions on Catalog Dresses
   const handleQuickStockChange = async (productId: string, delta: number) => {
     const product = products.find(p => p.id === productId);
     if (!product) return;
     const newStock = Math.max(0, product.stock + delta);
-    
-    // Optimistic UI update
+
     setProducts(prev => prev.map(p => p.id === productId ? { ...p, stock: newStock } : p));
     try {
       await updateProduct(productId, { stock: newStock });
       await onRefreshCatalog();
       showToast(`Updated stock for "${product.productName}" to ${newStock} units`);
     } catch (err) {
-      // Revert on error
       setProducts(prev => prev.map(p => p.id === productId ? { ...p, stock: product.stock } : p));
-      alert('Failed to update stock: ' + String(err));
+      showToast('Failed to update stock: ' + (err instanceof Error ? err.message : String(err)), true);
     }
   };
 
   const handleQuickToggleFlag = async (
-    productId: string, 
+    productId: string,
     flag: 'isWeddingSpecial' | 'isNewArrival' | 'isBestSeller' | 'featured'
   ) => {
     const product = products.find(p => p.id === productId);
@@ -167,15 +191,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
       await updateProduct(productId, { [flag]: newVal });
       await onRefreshCatalog();
       const flagLabels = {
-        isWeddingSpecial: 'Wedding Special 👑',
-        isNewArrival: 'New Arrival ✨',
-        isBestSeller: 'Best Seller 🔥',
-        featured: 'Featured 💎'
+        isWeddingSpecial: 'Wedding Special',
+        isNewArrival: 'New Arrival',
+        isBestSeller: 'Best Seller',
+        featured: 'Featured'
       };
       showToast(`${flagLabels[flag]} set to ${newVal ? 'Active' : 'Inactive'} for "${product.productName}"`);
     } catch (err) {
       setProducts(prev => prev.map(p => p.id === productId ? { ...p, [flag]: product[flag] } : p));
-      alert('Failed to toggle option: ' + String(err));
+      showToast('Failed to toggle option: ' + (err instanceof Error ? err.message : String(err)), true);
     }
   };
 
@@ -185,11 +209,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
     const orig = product.originalPrice || product.price;
     const newPrice = Math.round(orig * (1 - discountPercent / 100));
 
-    setProducts(prev => prev.map(p => p.id === productId ? { 
-      ...p, 
+    setProducts(prev => prev.map(p => p.id === productId ? {
+      ...p,
       originalPrice: orig,
-      price: newPrice, 
-      discount: discountPercent 
+      price: newPrice,
+      discount: discountPercent
     } : p));
     setActiveQuickDiscountId(null);
 
@@ -203,7 +227,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
       showToast(`Applied ${discountPercent}% discount to "${product.productName}" (Now ₹${newPrice.toLocaleString('en-IN')})`);
     } catch (err) {
       setProducts(prev => prev.map(p => p.id === productId ? { ...p, price: product.price, discount: product.discount } : p));
-      alert('Failed to update discount: ' + String(err));
+      showToast('Failed to update discount: ' + (err instanceof Error ? err.message : String(err)), true);
     }
   };
 
@@ -230,6 +254,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
         isNewArrival: true,
         isBestSeller: false,
         featured: false,
+        fulfillmentType: product.fulfillmentType || 'own_inventory',
+        supplierId: product.supplierId || '',
+        status: 'draft' as ProductStatus,
         rating: 5.0,
         reviewsCount: 1
       };
@@ -237,31 +264,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
       const newId = await createProduct(clonedPayload);
       await loadData();
       await onRefreshCatalog();
-      showToast(`Successfully cloned dress! "${clonedPayload.productName}" added to catalog.`);
-      // Open in edit modal
+      showToast(`Cloned dress as Draft: "${clonedPayload.productName}"`);
       handleOpenEditProduct({ id: newId, ...clonedPayload });
     } catch (err) {
-      alert('Failed to duplicate dress: ' + String(err));
+      showToast('Failed to duplicate dress: ' + (err instanceof Error ? err.message : String(err)), true);
     }
   };
 
-  // Guard: if not admin
+  // Guard: strictly enforce verified Firebase Administrator credentials
   if (!isAdmin) {
     return (
       <div className="max-w-md mx-auto px-4 py-20 text-center space-y-4">
         <div className="w-16 h-16 rounded-3xl bg-[#8B112B] text-[#D4AF70] flex items-center justify-center mx-auto shadow-xl">
-          <Crown className="w-8 h-8" />
+          <Lock className="w-8 h-8" />
         </div>
         <h2 className="font-royal text-2xl font-bold text-[#171414] dark:text-[#FFF9F0]">Restricted Admin Portal</h2>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
-          This command center is secured for authorized Royal Threads store administrators (e.g. rajan.gupta.96678@gmail.com).
+        <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+          This command center is secured by Firebase Authentication & Firestore Security Rules. Sign in with the authorized verified administrator account (<span className="font-mono">rajan.gupta.96678@gmail.com</span>).
         </p>
+        {currentUser && !currentUser.emailVerified && (
+          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-800 dark:text-amber-300">
+            Signed in as {currentUser.email}, but email verification is required. Use Google Sign-In to verify immediately.
+          </div>
+        )}
         <div className="pt-3 flex flex-col gap-2">
           <button
-            onClick={setDemoAdmin}
+            onClick={() => loginWithGoogle()}
             className="w-full py-2.5 rounded-xl foam-button-gold text-[#171414] font-bold text-xs uppercase tracking-wider shadow-sm"
           >
-            Authorize Admin Evaluation Access
+            Sign In with Authorized Google Account
           </button>
           <button
             onClick={() => onNavigate('/')}
@@ -306,7 +337,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
       isWeddingSpecial: true,
       isNewArrival: false,
       isBestSeller: false,
-      featured: false
+      featured: false,
+      fulfillmentType: 'own_inventory',
+      supplierId: '',
+      status: 'active',
     });
     setIsProductModalOpen(true);
   };
@@ -334,7 +368,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
       isWeddingSpecial: prod.isWeddingSpecial || false,
       isNewArrival: prod.isNewArrival || false,
       isBestSeller: prod.isBestSeller || false,
-      featured: prod.featured || false
+      featured: prod.featured || false,
+      fulfillmentType: prod.fulfillmentType || 'own_inventory',
+      supplierId: prod.supplierId || '',
+      status: prod.status || 'active',
     });
     setIsProductModalOpen(true);
   };
@@ -409,13 +446,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
 
   const handleRemoveImage = (index: number) => {
     if (productForm.images.length <= 1) {
-      alert('Every royal garment must have at least one image.');
+      showToast('Every royal garment must have at least one image.', true);
       return;
     }
     setProductForm(prev => ({
       ...prev,
       images: prev.images.filter((_, i) => i !== index)
     }));
+  };
+
+  const handleUploadProductPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImagePct(0);
+    try {
+      const url = await uploadImageAsset(file, 'products', (pct) => setUploadingImagePct(pct));
+      setProductForm(prev => ({ ...prev, images: [...prev.images, url] }));
+      showToast('Garment photo uploaded to Firebase Storage!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Firebase Storage upload failed.', true);
+    } finally {
+      setUploadingImagePct(null);
+      e.target.value = '';
+    }
   };
 
   const handleSetCoverImage = (index: number) => {
@@ -434,7 +487,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!productForm.productName.trim()) {
-      alert('Please enter a product title');
+      showToast('Please enter a garment title.', true);
       return;
     }
 
@@ -459,6 +512,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
       isNewArrival: productForm.isNewArrival,
       isBestSeller: productForm.isBestSeller,
       featured: productForm.featured,
+      fulfillmentType: productForm.fulfillmentType || 'own_inventory',
+      supplierId: productForm.fulfillmentType === 'supplier_fulfilled' ? (productForm.supplierId || '') : '',
+      vendorId: '',
+      status: productForm.status || 'active',
       rating: 5.0,
       reviewsCount: 12
     };
@@ -475,21 +532,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
       await loadData();
       await onRefreshCatalog();
     } catch (err) {
-      alert('Error saving dress to Firestore: ' + String(err));
+      showToast('Error saving dress to Firestore: ' + (err instanceof Error ? err.message : String(err)), true);
     }
   };
 
-  const handleDeleteProduct = async (id: string) => {
+  const handleDeleteProduct = (id: string) => {
     const prod = products.find(p => p.id === id);
-    if (!window.confirm(`Are you sure you want to delete "${prod?.productName || 'this dress'}" from the catalog?`)) return;
-    try {
-      await deleteProduct(id);
-      setProducts(prev => prev.filter(p => p.id !== id));
-      await onRefreshCatalog();
-      showToast('Garment deleted from catalog');
-    } catch (err) {
-      alert('Failed to delete product: ' + String(err));
-    }
+    setConfirmDialog({
+      title: 'Delete Ceremonial Garment',
+      message: `Are you sure you want to permanently remove "${prod?.productName || 'this dress'}" from Firestore?`,
+      onConfirm: async () => {
+        try {
+          await deleteProduct(id);
+          setProducts(prev => prev.filter(p => p.id !== id));
+          await onRefreshCatalog();
+          showToast('Garment deleted from catalog');
+        } catch (err) {
+          showToast('Failed to delete product: ' + (err instanceof Error ? err.message : String(err)), true);
+        }
+      },
+    });
   };
 
   const handleUpdateOrderStatus = async (orderId: string, status: OrderStatus) => {
@@ -498,23 +560,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
       setOrders(prev => prev.map(o => o.id === orderId ? { ...o, orderStatus: status } : o));
       showToast(`Order status updated to ${status}`);
     } catch (err) {
-      alert('Failed to update status: ' + String(err));
+      showToast('Failed to update status: ' + (err instanceof Error ? err.message : String(err)), true);
     }
   };
 
-  const handleSeedCatalog = async () => {
-    if (!window.confirm('Reset and re-seed the luxury catalog with complete collection across Men, Women, Boys, and Girls?')) return;
-    setSeedingLoading(true);
-    try {
-      const seeded = await seedInitialProducts();
-      setProducts(seeded);
-      await onRefreshCatalog();
-      showToast('Luxury catalog seeded successfully with 24 royal items!');
-    } catch (e) {
-      alert('Catalog seed note: ' + String(e));
-    } finally {
-      setSeedingLoading(false);
-    }
+  const handleSeedCatalog = () => {
+    setConfirmDialog({
+      title: 'Seed Royal Couture Catalog',
+      message: 'This will add the curated 24 luxury garments across Men, Women, Boys, and Girls into Firestore.',
+      onConfirm: async () => {
+        setSeedingLoading(true);
+        try {
+          const seeded = await seedInitialProducts();
+          setProducts(prev => [...seeded, ...prev]);
+          await onRefreshCatalog();
+          showToast(`Luxury catalog seeded with ${seeded.length} royal items!`);
+        } catch (e) {
+          showToast('Catalog seed failed: ' + (e instanceof Error ? e.message : String(e)), true);
+        } finally {
+          setSeedingLoading(false);
+        }
+      },
+    });
   };
 
   // Filtered & Sorted Products for Catalog Management
@@ -549,10 +616,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       
       {/* Toast Alert Banner */}
-      {toastMessage && (
-        <div className="fixed top-24 right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-[#8B112B] text-[#FFF9F0] border-2 border-[#D4AF70] shadow-2xl animate-fade-in">
-          <CheckCircle2 className="w-5 h-5 text-[#D4AF70] shrink-0" />
-          <span className="text-xs font-bold">{toastMessage}</span>
+      {toastState && (
+        <div className={`fixed top-24 right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl border-2 shadow-2xl animate-fade-in ${
+          toastState.isError
+            ? 'bg-red-900 text-white border-red-400'
+            : 'bg-[#8B112B] text-[#FFF9F0] border-[#D4AF70]'
+        }`}>
+          {toastState.isError ? (
+            <AlertCircle className="w-5 h-5 text-red-200 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-5 h-5 text-[#D4AF70] shrink-0" />
+          )}
+          <span className="text-xs font-bold">{toastState.text}</span>
+        </div>
+      )}
+
+      {/* In-App Confirmation Modal (replaces browser confirm) */}
+      {confirmDialog && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="max-w-sm w-full bg-[#FFF9F0] dark:bg-[#160C10] border-2 border-[#D4AF70]/60 rounded-3xl p-6 shadow-2xl space-y-4">
+            <h3 className="font-royal text-lg font-bold text-[#8B112B] dark:text-[#D4AF70]">
+              {confirmDialog.title}
+            </h3>
+            <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+              {confirmDialog.message}
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="px-4 py-2 rounded-xl border border-gray-300 dark:border-zinc-700 text-xs font-bold text-gray-700 dark:text-gray-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const fn = confirmDialog.onConfirm;
+                  setConfirmDialog(null);
+                  await fn();
+                }}
+                className="px-4 py-2 rounded-xl bg-[#8B112B] text-white text-xs font-bold hover:bg-[#A81B3A]"
+              >
+                Confirm Action
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -671,6 +780,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
           }`}
         >
           Patrons Registry
+        </button>
+        <button
+          onClick={() => setActiveTab('suppliers')}
+          className={`px-5 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition shrink-0 ${
+            activeTab === 'suppliers'
+              ? 'border-[#8B112B] text-[#8B112B] dark:border-[#E84A6A] dark:text-[#E84A6A]'
+              : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+          }`}
+        >
+          Suppliers Vault ({suppliers.length})
+        </button>
+        <button
+          onClick={() => setActiveTab('settings')}
+          className={`px-5 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition shrink-0 ${
+            activeTab === 'settings'
+              ? 'border-[#8B112B] text-[#8B112B] dark:border-[#E84A6A] dark:text-[#E84A6A]'
+              : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+          }`}
+        >
+          Store Configuration
         </button>
       </div>
 
@@ -1155,6 +1284,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
         </div>
       )}
 
+      {/* SUPPLIERS TAB (Strictly Admin-Only) */}
+      {activeTab === 'suppliers' && (
+        <SuppliersPanel onToast={showToast} onSuppliersLoaded={setSuppliers} />
+      )}
+
+      {/* STORE CONFIGURATION TAB */}
+      {activeTab === 'settings' && (
+        <StoreConfigPanel onToast={showToast} />
+      )}
+
       {/* CUSTOMERS TAB */}
       {activeTab === 'customers' && (
         <div className="space-y-4">
@@ -1436,6 +1575,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
                             </button>
                           );
                         })}
+                      </div>
+                    </div>
+
+                    {/* Flexible Fulfillment & Listing Status */}
+                    <div className="sm:col-span-2 p-4 rounded-2xl bg-white dark:bg-[#200D15] border border-[#D4AF70]/40 space-y-3">
+                      <span className="font-royal font-bold text-[#8B112B] dark:text-[#E84A6A] text-xs uppercase tracking-wider block">
+                        Fulfillment Architecture & Visibility
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="font-bold text-gray-700 dark:text-gray-300 block mb-1">Fulfillment Type</label>
+                          <select
+                            value={productForm.fulfillmentType}
+                            onChange={(e) => setProductForm({ ...productForm, fulfillmentType: e.target.value as FulfillmentType })}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-[#160C10] text-gray-900 dark:text-white font-semibold"
+                          >
+                            <option value="own_inventory">Own Inventory (Active)</option>
+                            <option
+                              value="supplier_fulfilled"
+                              disabled={!settings.allowSupplierFulfillment || settings.businessModel === 'single_store'}
+                            >
+                              Supplier Dropship {!settings.allowSupplierFulfillment ? '(Enable in Store Config)' : ''}
+                            </option>
+                            <option value="vendor_fulfilled" disabled>
+                              Vendor Marketplace (Staged / Inactive)
+                            </option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="font-bold text-gray-700 dark:text-gray-300 block mb-1">Supplier Reference</label>
+                          <select
+                            disabled={productForm.fulfillmentType !== 'supplier_fulfilled'}
+                            value={productForm.supplierId}
+                            onChange={(e) => setProductForm({ ...productForm, supplierId: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-[#160C10] text-gray-900 dark:text-white disabled:opacity-50"
+                          >
+                            <option value="">None (Own Atelier)</option>
+                            {suppliers.map(s => (
+                              <option key={s.id} value={s.id}>{s.supplierName}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="font-bold text-gray-700 dark:text-gray-300 block mb-1">Visibility Status</label>
+                          <select
+                            value={productForm.status}
+                            onChange={(e) => setProductForm({ ...productForm, status: e.target.value as ProductStatus })}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-zinc-700 bg-white dark:bg-[#160C10] text-gray-900 dark:text-white font-semibold"
+                          >
+                            <option value="active">Active (Live in Storefront)</option>
+                            <option value="draft">Draft (Admin Only)</option>
+                            <option value="archived">Archived (Hidden)</option>
+                          </select>
+                        </div>
                       </div>
                     </div>
 
@@ -1848,10 +2043,43 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
                     </div>
                   </div>
 
+                  {/* Upload Directly to Firebase Storage */}
+                  <div className="p-4 rounded-2xl bg-[#FFF9F0] dark:bg-[#200D15] border border-[#D4AF70]/50 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-[#8B112B] dark:text-[#D4AF70] block">
+                          Upload Garment Photography (Firebase Storage)
+                        </span>
+                        <span className="text-[10px] text-gray-500 dark:text-gray-400">
+                          Supports JPG, PNG, WEBP up to 10 MB
+                        </span>
+                      </div>
+                      <label className="px-4 py-2 rounded-xl bg-[#8B112B] text-white font-bold cursor-pointer hover:bg-[#A81B3A] flex items-center gap-1.5 shrink-0">
+                        <Upload className="w-3.5 h-3.5 text-[#D4AF70]" />
+                        <span>{uploadingImagePct !== null ? `Uploading ${uploadingImagePct}%` : 'Choose File'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleUploadProductPhoto}
+                          disabled={uploadingImagePct !== null}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    {uploadingImagePct !== null && (
+                      <div className="w-full h-1.5 rounded-full bg-gray-200 dark:bg-zinc-800 overflow-hidden">
+                        <div
+                          className="h-full bg-[#8B112B] transition-all"
+                          style={{ width: `${uploadingImagePct}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   {/* Add New Image URL */}
                   <div className="p-4 rounded-2xl bg-white dark:bg-[#200D15] border border-gray-200 dark:border-zinc-800 space-y-3">
                     <span className="font-bold text-gray-800 dark:text-gray-200 block">
-                      Add High-Resolution Image URL
+                      Or Add High-Resolution Image URL
                     </span>
                     <div className="flex gap-2">
                       <input

@@ -1,16 +1,14 @@
-import { 
-  collection, 
-  getDocs, 
-  getDoc, 
-  doc, 
-  addDoc, 
-  updateDoc, 
-  deleteDoc, 
-  query, 
-  where, 
-  orderBy, 
-  serverTimestamp,
-  writeBatch
+import {
+  collection,
+  getDocs,
+  getDoc,
+  doc,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  limit,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { Product } from '../types';
@@ -18,20 +16,70 @@ import { INITIAL_PRODUCTS } from '../data/initialProducts';
 
 const PRODUCTS_COLLECTION = 'products';
 
+function sanitizeProductPayload(data: Partial<Product>): Record<string, any> {
+  const allowed: Record<string, any> = {};
+  const keys: (keyof Product)[] = [
+    'productName',
+    'description',
+    'department',
+    'category',
+    'price',
+    'originalPrice',
+    'discount',
+    'sizes',
+    'colors',
+    'images',
+    'stock',
+    'rating',
+    'reviewsCount',
+    'featured',
+    'isWeddingSpecial',
+    'isNewArrival',
+    'isBestSeller',
+    'fabric',
+    'occasion',
+    'workTechnique',
+    'dispatchWindow',
+    'careInstructions',
+    'fulfillmentType',
+    'supplierId',
+    'vendorId',
+    'status',
+    'createdAt',
+    'updatedAt',
+  ];
+
+  for (const key of keys) {
+    if (data[key] !== undefined) {
+      allowed[key] = data[key];
+    }
+  }
+  return allowed;
+}
+
+function normalizeProduct(id: string, raw: Record<string, any>): Product {
+  return {
+    ...(raw as Omit<Product, 'id'>),
+    id,
+    fulfillmentType: raw.fulfillmentType || 'own_inventory',
+    status: raw.status || 'active',
+    sizes: Array.isArray(raw.sizes) ? raw.sizes : [],
+    colors: Array.isArray(raw.colors) ? raw.colors : [],
+    images: Array.isArray(raw.images) ? raw.images : [],
+    stock: typeof raw.stock === 'number' ? raw.stock : 0,
+    rating: typeof raw.rating === 'number' ? raw.rating : 4.8,
+    reviewsCount: typeof raw.reviewsCount === 'number' ? raw.reviewsCount : 0,
+  };
+}
+
 export async function fetchProducts(): Promise<Product[]> {
   try {
-    const q = collection(db, PRODUCTS_COLLECTION);
+    const q = query(collection(db, PRODUCTS_COLLECTION), limit(100));
     const snapshot = await getDocs(q);
-    
-    // Auto-seed if database is freshly provisioned and empty
-    if (snapshot.empty) {
-      console.log('Seeding initial luxury wedding fashion catalog to Firestore...');
-      return await seedInitialProducts();
-    }
 
     const products: Product[] = [];
-    snapshot.forEach(docSnap => {
-      products.push({ id: docSnap.id, ...docSnap.data() } as Product);
+    snapshot.forEach((docSnap) => {
+      products.push(normalizeProduct(docSnap.id, docSnap.data()));
     });
 
     return products;
@@ -48,7 +96,7 @@ export async function fetchProductById(id: string): Promise<Product | null> {
     if (!docSnap.exists()) {
       return null;
     }
-    return { id: docSnap.id, ...docSnap.data() } as Product;
+    return normalizeProduct(docSnap.id, docSnap.data());
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `${PRODUCTS_COLLECTION}/${id}`);
     return null;
@@ -57,10 +105,15 @@ export async function fetchProductById(id: string): Promise<Product | null> {
 
 export async function createProduct(productData: Omit<Product, 'id'>): Promise<string> {
   try {
-    const docRef = await addDoc(collection(db, PRODUCTS_COLLECTION), {
+    const now = new Date().toISOString();
+    const payload = sanitizeProductPayload({
       ...productData,
-      createdAt: new Date().toISOString()
+      fulfillmentType: productData.fulfillmentType || 'own_inventory',
+      status: productData.status || 'active',
+      createdAt: now,
+      updatedAt: now,
     });
+    const docRef = await addDoc(collection(db, PRODUCTS_COLLECTION), payload);
     return docRef.id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, PRODUCTS_COLLECTION);
@@ -71,7 +124,11 @@ export async function createProduct(productData: Omit<Product, 'id'>): Promise<s
 export async function updateProduct(id: string, updates: Partial<Product>): Promise<void> {
   try {
     const docRef = doc(db, PRODUCTS_COLLECTION, id);
-    await updateDoc(docRef, updates);
+    const payload = sanitizeProductPayload({
+      ...updates,
+      updatedAt: new Date().toISOString(),
+    });
+    await updateDoc(docRef, payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${PRODUCTS_COLLECTION}/${id}`);
     throw error;
@@ -92,32 +149,25 @@ export async function seedInitialProducts(): Promise<Product[]> {
   try {
     const batch = writeBatch(db);
     const seededProducts: Product[] = [];
+    const now = new Date().toISOString();
 
     for (const item of INITIAL_PRODUCTS) {
       const newDocRef = doc(collection(db, PRODUCTS_COLLECTION));
-      const productWithTimestamp = {
+      const productWithTimestamp = sanitizeProductPayload({
         ...item,
-        createdAt: new Date().toISOString()
-      };
+        fulfillmentType: 'own_inventory',
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      });
       batch.set(newDocRef, productWithTimestamp);
-      seededProducts.push({
-        id: newDocRef.id,
-        ...productWithTimestamp
-      } as Product);
+      seededProducts.push(normalizeProduct(newDocRef.id, productWithTimestamp));
     }
 
     await batch.commit();
     return seededProducts;
   } catch (error) {
-    console.warn('Batch seed note, falling back to sequential create:', error);
-    const seeded: Product[] = [];
-    for (const item of INITIAL_PRODUCTS) {
-      const docRef = await addDoc(collection(db, PRODUCTS_COLLECTION), {
-        ...item,
-        createdAt: new Date().toISOString()
-      });
-      seeded.push({ id: docRef.id, ...item });
-    }
-    return seeded;
+    handleFirestoreError(error, OperationType.CREATE, PRODUCTS_COLLECTION);
+    throw error;
   }
 }

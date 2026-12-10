@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { 
+import {
   User as FirebaseUser,
   onAuthStateChanged,
   signInWithPopup,
@@ -7,7 +7,7 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut,
-  updateProfile as updateFirebaseProfile
+  updateProfile as updateFirebaseProfile,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../services/firebase';
@@ -23,7 +23,6 @@ interface AuthContextType {
   registerWithEmail: (email: string, pass: string, name: string) => Promise<void>;
   logout: () => Promise<void>;
   updateCustomerProfile: (data: Partial<UserProfile>) => Promise<void>;
-  setDemoAdmin: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -36,7 +35,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // Sync profile from Firestore or bootstrap
   const syncUserProfile = async (user: FirebaseUser | null) => {
     if (!user) {
       setUserProfile(null);
@@ -44,39 +42,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
+    const isVerifiedPrimaryAdmin =
+      user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase() && Boolean(user.emailVerified);
+
     try {
-      const userDocRef = doc(db, 'users', user.uid);
-      const userDocSnap = await getDoc(userDocRef);
-      
-      const isEmailAdmin = user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      const [userDocSnap, adminDocSnap] = await Promise.all([
+        getDoc(doc(db, 'users', user.uid)),
+        getDoc(doc(db, 'admins', user.uid)).catch(() => null),
+      ]);
+
+      const hasAdminRegistry = Boolean(adminDocSnap && adminDocSnap.exists());
 
       if (userDocSnap.exists()) {
         const profile = userDocSnap.data() as UserProfile;
         setUserProfile(profile);
-        setIsAdmin(isEmailAdmin || profile.role === 'admin');
+        setIsAdmin(isVerifiedPrimaryAdmin || hasAdminRegistry || profile.role === 'admin');
       } else {
-        // Create initial profile
         const newProfile: UserProfile = {
           uid: user.uid,
           email: user.email || '',
           displayName: user.displayName || user.email?.split('@')[0] || 'Royal Patron',
-          role: isEmailAdmin ? 'admin' : 'customer',
-          createdAt: new Date().toISOString()
+          role: isVerifiedPrimaryAdmin ? 'admin' : 'customer',
+          createdAt: new Date().toISOString(),
         };
-        await setDoc(userDocRef, newProfile);
+        await setDoc(doc(db, 'users', user.uid), newProfile);
         setUserProfile(newProfile);
-        setIsAdmin(isEmailAdmin);
+        setIsAdmin(isVerifiedPrimaryAdmin || hasAdminRegistry);
       }
     } catch (err) {
-      console.warn('Profile sync fallback:', err);
-      const isEmailAdmin = user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      console.warn('Profile sync note:', err);
       setUserProfile({
         uid: user.uid,
         email: user.email || '',
         displayName: user.displayName || 'Royal Patron',
-        role: isEmailAdmin ? 'admin' : 'customer'
+        role: isVerifiedPrimaryAdmin ? 'admin' : 'customer',
       });
-      setIsAdmin(isEmailAdmin);
+      setIsAdmin(isVerifiedPrimaryAdmin);
     }
   };
 
@@ -103,17 +104,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const credential = await createUserWithEmailAndPassword(auth, email, pass);
     if (credential.user) {
       await updateFirebaseProfile(credential.user, { displayName: name });
-      const isEmailAdmin = email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
       const newProfile: UserProfile = {
         uid: credential.user.uid,
         email,
         displayName: name,
-        role: isEmailAdmin ? 'admin' : 'customer',
-        createdAt: new Date().toISOString()
+        role: 'customer',
+        createdAt: new Date().toISOString(),
       };
       await setDoc(doc(db, 'users', credential.user.uid), newProfile);
       setUserProfile(newProfile);
-      setIsAdmin(isEmailAdmin);
+      setIsAdmin(false);
     }
   };
 
@@ -126,13 +126,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateCustomerProfile = async (data: Partial<UserProfile>) => {
     if (!currentUser) return;
+    const allowedUpdates: Partial<UserProfile> = {
+      ...(data.displayName !== undefined ? { displayName: data.displayName } : {}),
+      ...(data.phone !== undefined ? { phone: data.phone } : {}),
+      ...(data.address !== undefined ? { address: data.address } : {}),
+      ...(data.city !== undefined ? { city: data.city } : {}),
+      ...(data.state !== undefined ? { state: data.state } : {}),
+      ...(data.pinCode !== undefined ? { pinCode: data.pinCode } : {}),
+      updatedAt: new Date().toISOString(),
+    };
     const userDocRef = doc(db, 'users', currentUser.uid);
-    await setDoc(userDocRef, data, { merge: true });
-    setUserProfile(prev => prev ? { ...prev, ...data } : null);
-  };
-
-  const setDemoAdmin = () => {
-    setIsAdmin(prev => !prev);
+    await setDoc(userDocRef, allowedUpdates, { merge: true });
+    setUserProfile((prev) => (prev ? { ...prev, ...allowedUpdates } : null));
   };
 
   return (
@@ -147,7 +152,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         registerWithEmail,
         logout,
         updateCustomerProfile,
-        setDemoAdmin
       }}
     >
       {children}

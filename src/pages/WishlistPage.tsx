@@ -3,6 +3,8 @@ import { Heart, Trash2, ShoppingBag, ArrowRight, Crown } from 'lucide-react';
 import { useWishlist } from '../context/WishlistContext';
 import { useCart } from '../context/CartContext';
 import { Product } from '../types';
+import { SafeImage } from '../components/common/SafeImage';
+import { resolveProductImage, resolveDepartmentFallbackImage } from '../utils/royalMedia';
 
 interface WishlistPageProps {
   products: Product[];
@@ -67,10 +69,11 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({ products, onNavigate
           >
             <div 
               onClick={() => onSelectProduct(item.productId)}
-              className="relative aspect-[3/4] w-full overflow-hidden bg-[#EDE1D0] dark:bg-[#200D15] cursor-pointer"
+              className="relative aspect-[3/4] w-full overflow-hidden bg-[#EFE7DA] dark:bg-[#1B1014] cursor-pointer"
             >
-              <img
-                src={item.image}
+              <SafeImage
+                src={resolveProductImage({ images: [item.image], department: item.department, category: item.category })}
+                fallbackSrc={resolveDepartmentFallbackImage(item.department)}
                 alt={item.productName}
                 className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
               />
