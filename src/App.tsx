@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { AuthProvider } from './context/AuthContext';
 import { StoreProvider } from './context/StoreContext';
 import { CartProvider } from './context/CartContext';
@@ -7,25 +7,75 @@ import { ThemeProvider } from './context/ThemeContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
-import { QuickViewModal } from './components/common/QuickViewModal';
-import { SizeGuideModal } from './components/common/SizeGuideModal';
-
-import { HomePage } from './pages/HomePage';
-import { CatalogPage } from './pages/CatalogPage';
-import { ProductDetailPage } from './pages/ProductDetailPage';
-import { CartPage } from './pages/CartPage';
-import { CheckoutPage } from './pages/CheckoutPage';
-import { WishlistPage } from './pages/WishlistPage';
-import { OrdersPage } from './pages/OrdersPage';
-import { TrackOrderPage } from './pages/TrackOrderPage';
-import { AccountPage } from './pages/AccountPage';
-import { AuthPages } from './pages/AuthPages';
-import { AboutPage, ContactPage, FaqPage, PolicyPage } from './pages/InfoPages';
-import { AdminDashboard } from './pages/AdminDashboard';
 
 import { fetchProducts } from './services/productService';
 import { Product } from './types';
 import { Crown, ArrowLeft } from 'lucide-react';
+
+const HomePage = lazy(() =>
+  import('./pages/HomePage').then((m) => ({ default: m.HomePage }))
+);
+const CatalogPage = lazy(() =>
+  import('./pages/CatalogPage').then((m) => ({ default: m.CatalogPage }))
+);
+const ProductDetailPage = lazy(() =>
+  import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
+);
+const CartPage = lazy(() =>
+  import('./pages/CartPage').then((m) => ({ default: m.CartPage }))
+);
+const CheckoutPage = lazy(() =>
+  import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage }))
+);
+const WishlistPage = lazy(() =>
+  import('./pages/WishlistPage').then((m) => ({ default: m.WishlistPage }))
+);
+const OrdersPage = lazy(() =>
+  import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage }))
+);
+const TrackOrderPage = lazy(() =>
+  import('./pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage }))
+);
+const AccountPage = lazy(() =>
+  import('./pages/AccountPage').then((m) => ({ default: m.AccountPage }))
+);
+const AuthPages = lazy(() =>
+  import('./pages/AuthPages').then((m) => ({ default: m.AuthPages }))
+);
+const AboutPage = lazy(() =>
+  import('./pages/InfoPages').then((m) => ({ default: m.AboutPage }))
+);
+const ContactPage = lazy(() =>
+  import('./pages/InfoPages').then((m) => ({ default: m.ContactPage }))
+);
+const FaqPage = lazy(() =>
+  import('./pages/InfoPages').then((m) => ({ default: m.FaqPage }))
+);
+const PolicyPage = lazy(() =>
+  import('./pages/InfoPages').then((m) => ({ default: m.PolicyPage }))
+);
+const AdminDashboard = lazy(() =>
+  import('./pages/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const QuickViewModal = lazy(() =>
+  import('./components/common/QuickViewModal').then((m) => ({ default: m.QuickViewModal }))
+);
+const SizeGuideModal = lazy(() =>
+  import('./components/common/SizeGuideModal').then((m) => ({ default: m.SizeGuideModal }))
+);
+
+const PageLoadingFallback: React.FC = () => (
+  <div
+    role="status"
+    aria-label="Loading page"
+    className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 flex flex-col items-center justify-center gap-3"
+  >
+    <div className="w-9 h-9 rounded-full border-2 border-[#D4AF70]/40 border-t-[#7D1128] animate-spin" />
+    <span className="text-xs font-medium text-[#574D4B] dark:text-[#C9BCB8]">
+      Loading Royal Threads...
+    </span>
+  </div>
+);
 
 export default function App() {
   const [currentPath, setCurrentPath] = useState<string>(() => {
@@ -451,7 +501,9 @@ export default function App() {
 
                   {/* Main Content Area */}
                   <main className="flex-grow">
-                    {renderCurrentView()}
+                    <Suspense fallback={<PageLoadingFallback />}>
+                      {renderCurrentView()}
+                    </Suspense>
                   </main>
 
                   {/* Global Footer */}
@@ -459,17 +511,21 @@ export default function App() {
 
                   {/* Quick View Modal */}
                   {quickViewProduct && (
-                    <QuickViewModal
-                      product={quickViewProduct}
-                      onClose={() => setQuickViewProduct(null)}
-                      onNavigateToDetails={handleSelectProduct}
-                      onOpenSizeGuide={() => setIsSizeGuideOpen(true)}
-                    />
+                    <Suspense fallback={null}>
+                      <QuickViewModal
+                        product={quickViewProduct}
+                        onClose={() => setQuickViewProduct(null)}
+                        onNavigateToDetails={handleSelectProduct}
+                        onOpenSizeGuide={() => setIsSizeGuideOpen(true)}
+                      />
+                    </Suspense>
                   )}
 
                   {/* Royal Size Guide Modal */}
                   {isSizeGuideOpen && (
-                    <SizeGuideModal onClose={() => setIsSizeGuideOpen(false)} />
+                    <Suspense fallback={null}>
+                      <SizeGuideModal onClose={() => setIsSizeGuideOpen(false)} />
+                    </Suspense>
                   )}
 
                 </div>
