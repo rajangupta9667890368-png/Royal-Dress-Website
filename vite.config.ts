@@ -18,26 +18,49 @@ export default defineConfig(() => {
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (!id.includes('node_modules')) return undefined;
-            if (id.includes('node_modules/@firebase/firestore/dist/common')) {
-              return 'vendor-firestore-core';
-            }
-            if (id.includes('node_modules/@firebase/firestore') || id.includes('node_modules/firebase/firestore')) {
+            const normalizedId = id.replace(/\\/g, '/');
+            if (!normalizedId.includes('/node_modules/')) return undefined;
+            if (
+              normalizedId.includes('/node_modules/@firebase/firestore') ||
+              normalizedId.includes('/node_modules/firebase/firestore')
+            ) {
               return 'vendor-firestore';
             }
-            if (id.includes('node_modules/@firebase/auth') || id.includes('node_modules/firebase/auth')) {
+            if (
+              normalizedId.includes('/node_modules/@firebase/auth') ||
+              normalizedId.includes('/node_modules/firebase/auth')
+            ) {
               return 'vendor-firebase-auth';
             }
-            if (id.includes('node_modules/@firebase') || id.includes('node_modules/firebase')) {
+            if (
+              normalizedId.includes('/node_modules/@firebase/storage') ||
+              normalizedId.includes('/node_modules/firebase/storage')
+            ) {
+              return 'vendor-firebase-storage';
+            }
+            if (
+              normalizedId.includes('/node_modules/@firebase') ||
+              normalizedId.includes('/node_modules/firebase')
+            ) {
               return 'vendor-firebase';
             }
-            if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/scheduler')) {
+            if (
+              normalizedId.includes('/node_modules/react/') ||
+              normalizedId.includes('/node_modules/react-dom/') ||
+              normalizedId.includes('/node_modules/scheduler/')
+            ) {
               return 'vendor-react';
             }
-            if (id.includes('node_modules/motion') || id.includes('node_modules/framer-motion')) {
+            if (
+              normalizedId.includes('/node_modules/motion') ||
+              normalizedId.includes('/node_modules/framer-motion')
+            ) {
               return 'vendor-motion';
             }
-            if (id.includes('node_modules/lucide-react') || id.includes('node_modules/canvas-confetti')) {
+            if (
+              normalizedId.includes('/node_modules/lucide-react') ||
+              normalizedId.includes('/node_modules/canvas-confetti')
+            ) {
               return 'vendor-ui';
             }
             return 'vendor-misc';
