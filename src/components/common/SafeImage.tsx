@@ -7,6 +7,8 @@ interface SafeImageProps {
   alt: string;
   className?: string;
   loading?: 'lazy' | 'eager';
+  decoding?: 'async' | 'sync' | 'auto';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
 export const SafeImage: React.FC<SafeImageProps> = ({
@@ -15,6 +17,8 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   alt,
   className = '',
   loading = 'lazy',
+  decoding = 'async',
+  fetchPriority,
 }) => {
   const [currentSrc, setCurrentSrc] = useState(src);
   const [failed, setFailed] = useState(false);
@@ -52,6 +56,8 @@ export const SafeImage: React.FC<SafeImageProps> = ({
       src={currentSrc}
       alt={alt}
       loading={loading}
+      decoding={decoding}
+      fetchPriority={fetchPriority}
       referrerPolicy="no-referrer"
       onError={handleError}
       className={className}

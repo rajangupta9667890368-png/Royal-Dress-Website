@@ -1,9 +1,9 @@
-import heroRoyalWedding from '../assets/images/hero_royal_wedding_1796927289793.jpg';
-import deptMenSherwani from '../assets/images/dept_men_sherwani_1796927289333.jpg';
-import deptWomenLehenga from '../assets/images/dept_women_lehenga_1796927291522.jpg';
-import deptBoysEthnic from '../assets/images/dept_boys_ethnic_1796927291410.jpg';
-import deptGirlsLehenga from '../assets/images/dept_girls_lehenga_1796927291290.jpg';
-import editorialBridalGroom from '../assets/images/editorial_bridal_groom_1796927291657.jpg';
+import heroRoyalWedding from '../assets/images/hero_royal_wedding_1796927289793.webp';
+import deptMenSherwani from '../assets/images/dept_men_sherwani_1796927289333.webp';
+import deptWomenLehenga from '../assets/images/dept_women_lehenga_1796927291522.webp';
+import deptBoysEthnic from '../assets/images/dept_boys_ethnic_1796927291410.webp';
+import deptGirlsLehenga from '../assets/images/dept_girls_lehenga_1796927291290.webp';
+import editorialBridalGroom from '../assets/images/editorial_bridal_groom_1796927291657.webp';
 import { Department, Product } from '../types';
 
 export const ROYAL_MEDIA = {

@@ -232,6 +232,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 fallbackSrc={fallbackImage}
                 alt={product.productName}
                 loading="eager"
+                fetchPriority="high"
                 className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
               />
             </div>

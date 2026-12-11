@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import confetti from 'canvas-confetti';
 import {
   Lock,
   CreditCard,
@@ -170,6 +169,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({ onNavigate, onOrderS
       const docId = await createOrder(orderData);
 
       try {
+        const { default: confetti } = await import('canvas-confetti');
         confetti({
           particleCount: 110,
           spread: 75,

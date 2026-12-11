@@ -12,7 +12,6 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { Product } from '../types';
-import { INITIAL_PRODUCTS } from '../data/initialProducts';
 
 const PRODUCTS_COLLECTION = 'products';
 
@@ -147,6 +146,7 @@ export async function deleteProduct(id: string): Promise<void> {
 
 export async function seedInitialProducts(): Promise<Product[]> {
   try {
+    const { INITIAL_PRODUCTS } = await import('../data/initialProducts');
     const batch = writeBatch(db);
     const seededProducts: Product[] = [];
     const now = new Date().toISOString();

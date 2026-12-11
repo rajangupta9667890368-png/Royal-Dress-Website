@@ -50,6 +50,8 @@ import { fetchSuppliers } from '../services/supplierService';
 import { uploadImageAsset } from '../services/storageService';
 import { StoreConfigPanel } from '../components/admin/StoreConfigPanel';
 import { SuppliersPanel } from '../components/admin/SuppliersPanel';
+import { SafeImage } from '../components/common/SafeImage';
+import { resolveProductImage, resolveDepartmentFallbackImage } from '../utils/royalMedia';
 
 interface AdminDashboardProps {
   onNavigate: (path: string) => void;
@@ -1004,9 +1006,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
                       {/* Image & Title & Fabric */}
                       <td className="p-3.5">
                         <div className="flex items-center gap-3">
-                          <img
-                            src={prod.images && prod.images[0] ? prod.images[0] : 'https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=300&q=80'}
-                            alt=""
+                          <SafeImage
+                            src={resolveProductImage(prod, 0)}
+                            fallbackSrc={resolveDepartmentFallbackImage(prod.department)}
+                            alt={prod.productName}
+                            loading="lazy"
                             className="w-12 h-16 rounded-xl object-cover shrink-0 shadow-sm border border-[#D4AF70]/40"
                           />
                           <div className="min-w-0">
@@ -2004,6 +2008,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
                           <img
                             src={url}
                             alt=""
+                            loading="lazy"
+                            decoding="async"
                             className="w-full h-36 object-cover object-top"
                           />
 

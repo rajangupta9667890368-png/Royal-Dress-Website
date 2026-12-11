@@ -85,6 +85,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 src={ROYAL_MEDIA.heroWedding}
                 alt="Bride in deep maroon silk bridal lehenga and groom in ivory sherwani"
                 loading="eager"
+                fetchPriority="high"
                 className="w-full h-full object-cover object-center"
               />
               <div className="absolute inset-0 bg-gradient-to-r from-[#14070B]/90 via-[#14070B]/55 to-transparent" />
@@ -96,6 +97,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 src={ROYAL_MEDIA.editorialBridalGroom}
                 alt="Bride and groom in Royal Threads wedding attire"
                 loading="eager"
+                fetchPriority="high"
                 className="w-full h-full object-cover object-top"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#120609]/95 via-[#120609]/55 to-black/15" />

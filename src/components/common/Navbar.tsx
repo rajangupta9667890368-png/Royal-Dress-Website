@@ -218,6 +218,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPath, hasOffers = true, o
                   <img
                     src={settings.logoUrl}
                     alt={settings.storeName}
+                    decoding="async"
                     className="w-9 h-9 rounded-lg object-cover border border-[#D4AF70]/40 shrink-0"
                   />
                 ) : null}
