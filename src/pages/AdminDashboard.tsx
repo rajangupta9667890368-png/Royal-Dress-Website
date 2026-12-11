@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { 
   Crown, 
   Package, 
@@ -48,10 +48,15 @@ import {
 import { fetchAllOrders, updateOrderStatus } from '../services/orderService';
 import { fetchSuppliers } from '../services/supplierService';
 import { uploadImageAsset } from '../services/storageService';
-import { StoreConfigPanel } from '../components/admin/StoreConfigPanel';
-import { SuppliersPanel } from '../components/admin/SuppliersPanel';
 import { SafeImage } from '../components/common/SafeImage';
 import { resolveProductImage, resolveDepartmentFallbackImage } from '../utils/royalMedia';
+
+const StoreConfigPanel = lazy(() =>
+  import('../components/admin/StoreConfigPanel').then((m) => ({ default: m.StoreConfigPanel }))
+);
+const SuppliersPanel = lazy(() =>
+  import('../components/admin/SuppliersPanel').then((m) => ({ default: m.SuppliersPanel }))
+);
 
 interface AdminDashboardProps {
   onNavigate: (path: string) => void;
@@ -1290,12 +1295,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate, onRe
 
       {/* SUPPLIERS TAB (Strictly Admin-Only) */}
       {activeTab === 'suppliers' && (
-        <SuppliersPanel onToast={showToast} onSuppliersLoaded={setSuppliers} />
+        <Suspense fallback={<div className="p-8 text-center text-xs text-gray-500">Loading Suppliers...</div>}>
+          <SuppliersPanel onToast={showToast} onSuppliersLoaded={setSuppliers} />
+        </Suspense>
       )}
 
       {/* STORE CONFIGURATION TAB */}
       {activeTab === 'settings' && (
-        <StoreConfigPanel onToast={showToast} />
+        <Suspense fallback={<div className="p-8 text-center text-xs text-gray-500">Loading Store Settings...</div>}>
+          <StoreConfigPanel onToast={showToast} />
+        </Suspense>
       )}
 
       {/* CUSTOMERS TAB */}
